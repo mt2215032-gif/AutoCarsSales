@@ -1,9 +1,3 @@
--- AutoCarsSales — demo data
--- Usage: mysql -u root -p autocarssales < database/seed.sql
--- Demo logins:  admin@autocarssales.test / admin123
---               staff@autocarssales.test / staff123
---               jane@example.com         / customer123
-
 INSERT INTO offices (id, name, city, country, address, phone, email) VALUES
 (1, 'Manhattan Central',   'New York',  'United States',        '350 5th Ave, New York, NY 10118',        '+1 212 555 0101',  'nyc@autocarssales.test'),
 (2, 'Heathrow Airport',    'London',    'United Kingdom',       'Terminal 5, Heathrow, TW6 2GA',          '+44 20 5550 0102', 'lhr@autocarssales.test'),

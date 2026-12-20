@@ -1,6 +1,3 @@
--- AutoCarsSales — MySQL schema
--- Usage: mysql -u root -p < database/schema.sql
-
 CREATE DATABASE IF NOT EXISTS autocarssales CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE autocarssales;
 

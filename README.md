@@ -14,7 +14,7 @@ A car rental management system built with PHP and MySQL — customers search the
 - Vehicles: add, edit, filter, retire or delete cars
 - Bookings: filter/search, confirm → hand over → complete (the car moves to its return office and the odometer is updated), cancel, notes
 - Payments: record card/cash/bank-transfer payments per booking, filter by period and method, export CSV
-- Reports: revenue by month and office, fleet utilisation by category, bookings by status, top cars, outstanding balances
+- Reports: reservations in a period, status of all cars on a day, reservations of a customer, daily payments
 - Offices and customers / user roles (admin only)
 
 Security: PDO prepared statements everywhere, `password_hash` passwords, CSRF tokens on every form, escaped output, role checks on every admin page.

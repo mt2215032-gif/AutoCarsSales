@@ -65,6 +65,7 @@ form.inline input, form.inline select { margin: 0; width: auto; }
 .badge-active { background: #e2f6ff; color: #0b6b8f; }
 .badge-completed, .badge-available { background: #e3f6ea; color: #17703f; }
 .badge-cancelled, .badge-retired { background: #eeeff2; color: #666; }
+.badge-rented { background: #ede4ff; color: #5b2bb0; }
 .badge-maintenance { background: #ffe9e0; color: #a04416; }
 
 /* Tables */
@@ -91,14 +92,6 @@ form.inline input, form.inline select { margin: 0; width: auto; }
 .card.car { padding: 0; overflow: hidden; margin: 0; display: flex; flex-direction: column; }
 .car-art { height: 130px; display: flex; align-items: center; justify-content: center; font-size: 56px; background: #e8edf7; }
 .car-art.big { height: 220px; font-size: 100px; border-radius: 8px; }
-.cat-economy { background: linear-gradient(135deg, #e0f2ff, #c9e4ff); }
-.cat-compact { background: linear-gradient(135deg, #e6f7ef, #c8ecd9); }
-.cat-sedan { background: linear-gradient(135deg, #eef0ff, #d6dbff); }
-.cat-suv { background: linear-gradient(135deg, #fff2df, #ffe0b5); }
-.cat-luxury { background: linear-gradient(135deg, #2b2b3a, #4b3f6b); }
-.cat-sports { background: linear-gradient(135deg, #ffe1e1, #ffc0b5); }
-.cat-van { background: linear-gradient(135deg, #f0f0f0, #dcdcdc); }
-.cat-electric { background: linear-gradient(135deg, #e3fff4, #b9f3dd); }
 .car-body { padding: 14px 16px 16px; flex: 1; display: flex; flex-direction: column; }
 .car-body h3 { margin: 0 0 2px; font-size: 1.05rem; }
 .car-body p { margin: 0 0 8px; }

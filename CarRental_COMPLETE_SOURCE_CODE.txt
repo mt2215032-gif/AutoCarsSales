@@ -1,0 +1,3458 @@
+==================================================
+PROJECT: CAR RENTAL SYSTEM
+==================================================
+
+PROJECT DIRECTORY STRUCTURE:
+
+AutoCarsSales/
+├── admin/
+│   ├── bookings.php
+│   ├── cars.php
+│   ├── customers.php
+│   ├── index.php
+│   ├── offices.php
+│   ├── payments.php
+│   └── reports.php
+├── assets/
+│   └── css/
+│       └── style.css
+├── database/
+│   ├── schema.sql
+│   └── seed.sql
+├── docs/
+│   ├── AutoCarsSales-ERD.pdf
+│   ├── AutoCarsSales-Technical-Report.pdf
+│   └── erd.html
+├── includes/
+│   ├── bootstrap.php
+│   ├── footer.php
+│   └── header.php
+├── .gitignore
+├── bookings.php
+├── car.php
+├── CarRental_COMPLETE_SOURCE_CODE.txt
+├── CHANGELOG.md
+├── config.php
+├── docker-compose.yml
+├── Dockerfile
+├── index.php
+├── locations.php
+├── login.php
+├── logout.php
+├── notes.txt
+├── README.md
+├── register.php
+└── reserve.php
+
+==================================================
+FILE 1
+==================================================
+
+FILE NAME: schema.sql
+
+FILE PATH: /database/schema.sql
+
+FILE PURPOSE:
+Creates the autocarssales database and its five tables (offices, users, cars, bookings, payments) with primary keys, foreign keys, unique constraints and indexes.
+
+COMPLETE SOURCE CODE:
+
+CREATE DATABASE IF NOT EXISTS autocarssales CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE autocarssales;
+
+DROP TABLE IF EXISTS payments;
+DROP TABLE IF EXISTS bookings;
+DROP TABLE IF EXISTS cars;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS offices;
+
+CREATE TABLE offices (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(120) NOT NULL,
+    city        VARCHAR(80)  NOT NULL,
+    country     VARCHAR(80)  NOT NULL,
+    address     VARCHAR(255) NOT NULL,
+    phone       VARCHAR(40)  NULL,
+    email       VARCHAR(120) NULL,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_offices_country (country)
+) ENGINE=InnoDB;
+
+CREATE TABLE users (
+    id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name           VARCHAR(120) NOT NULL,
+    email          VARCHAR(160) NOT NULL UNIQUE,
+    password_hash  VARCHAR(255) NOT NULL,
+    phone          VARCHAR(40)  NULL,
+    country        VARCHAR(80)  NULL,
+    license_number VARCHAR(60)  NULL,
+    role           ENUM('customer','staff','admin') NOT NULL DEFAULT 'customer',
+    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE cars (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    office_id     INT UNSIGNED NOT NULL,
+    make          VARCHAR(60)  NOT NULL,
+    model         VARCHAR(60)  NOT NULL,
+    year          SMALLINT UNSIGNED NOT NULL,
+    category      ENUM('Economy','Compact','Sedan','SUV','Luxury','Sports','Van','Electric') NOT NULL,
+    transmission  ENUM('Automatic','Manual') NOT NULL,
+    fuel_type     ENUM('Petrol','Diesel','Hybrid','Electric') NOT NULL,
+    seats         TINYINT UNSIGNED NOT NULL,
+    doors         TINYINT UNSIGNED NOT NULL DEFAULT 4,
+    color         VARCHAR(40)  NOT NULL,
+    mileage       INT UNSIGNED NOT NULL DEFAULT 0,
+    plate_number  VARCHAR(20)  NOT NULL UNIQUE,
+    daily_rate    DECIMAL(10,2) NOT NULL,
+    status        ENUM('available','maintenance','retired') NOT NULL DEFAULT 'available',
+    features      VARCHAR(500) NULL,
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_cars_office FOREIGN KEY (office_id) REFERENCES offices(id),
+    INDEX idx_cars_search (category, transmission, fuel_type, seats),
+    INDEX idx_cars_make (make, model)
+) ENGINE=InnoDB;
+
+CREATE TABLE bookings (
+    id                INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id           INT UNSIGNED NOT NULL,
+    car_id            INT UNSIGNED NOT NULL,
+    pickup_office_id  INT UNSIGNED NOT NULL,
+    return_office_id  INT UNSIGNED NOT NULL,
+    start_date        DATE NOT NULL,
+    end_date          DATE NOT NULL,
+    days              INT UNSIGNED NOT NULL,
+    daily_rate        DECIMAL(10,2) NOT NULL,
+    one_way_fee       DECIMAL(10,2) NOT NULL DEFAULT 0,
+    total_amount      DECIMAL(10,2) NOT NULL,
+    status            ENUM('pending','confirmed','active','completed','cancelled') NOT NULL DEFAULT 'pending',
+    notes             VARCHAR(500) NULL,
+    created_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_bookings_user   FOREIGN KEY (user_id) REFERENCES users(id),
+    CONSTRAINT fk_bookings_car    FOREIGN KEY (car_id)  REFERENCES cars(id),
+    CONSTRAINT fk_bookings_pickup FOREIGN KEY (pickup_office_id) REFERENCES offices(id),
+    CONSTRAINT fk_bookings_return FOREIGN KEY (return_office_id) REFERENCES offices(id),
+    INDEX idx_bookings_car_dates (car_id, start_date, end_date),
+    INDEX idx_bookings_status (status)
+) ENGINE=InnoDB;
+
+CREATE TABLE payments (
+    id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    booking_id   INT UNSIGNED NOT NULL,
+    amount       DECIMAL(10,2) NOT NULL,
+    method       ENUM('card','cash','bank_transfer') NOT NULL,
+    reference    VARCHAR(80) NULL,
+    paid_at      DATETIME NOT NULL,
+    recorded_by  INT UNSIGNED NULL,
+    CONSTRAINT fk_payments_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
+    CONSTRAINT fk_payments_user    FOREIGN KEY (recorded_by) REFERENCES users(id),
+    INDEX idx_payments_paid_at (paid_at)
+) ENGINE=InnoDB;
+
+==================================================
+FILE 2
+==================================================
+
+FILE NAME: seed.sql
+
+FILE PATH: /database/seed.sql
+
+FILE PURPOSE:
+Demo data: 8 offices, 3 users (admin, staff, customer), 24 cars, 3 bookings and their payments.
+
+COMPLETE SOURCE CODE:
+
+INSERT INTO offices (id, name, city, country, address, phone, email) VALUES
+(1, 'Manhattan Central',   'New York',  'United States',        '350 5th Ave, New York, NY 10118',        '+1 212 555 0101',  'nyc@autocarssales.test'),
+(2, 'Heathrow Airport',    'London',    'United Kingdom',       'Terminal 5, Heathrow, TW6 2GA',          '+44 20 5550 0102', 'lhr@autocarssales.test'),
+(3, 'Gare de Lyon',        'Paris',     'France',               '20 Bd Diderot, 75012 Paris',             '+33 1 5550 0103',  'paris@autocarssales.test'),
+(4, 'Shinjuku Station',    'Tokyo',     'Japan',                '3-38-1 Shinjuku, Tokyo 160-0022',        '+81 3 5550 0104',  'tokyo@autocarssales.test'),
+(5, 'Dubai Marina',        'Dubai',     'United Arab Emirates', 'Marina Walk, Dubai',                     '+971 4 555 0105',  'dubai@autocarssales.test'),
+(6, 'Circular Quay',       'Sydney',    'Australia',            '1 Alfred St, Sydney NSW 2000',           '+61 2 5550 0106',  'sydney@autocarssales.test'),
+(7, 'Union Station',       'Toronto',   'Canada',               '65 Front St W, Toronto, ON M5J 1E6',     '+1 416 555 0107',  'toronto@autocarssales.test'),
+(8, 'Hauptbahnhof',        'Berlin',    'Germany',              'Europaplatz 1, 10557 Berlin',            '+49 30 5550 0108', 'berlin@autocarssales.test');
+
+INSERT INTO users (id, name, email, password_hash, phone, country, license_number, role) VALUES
+(1, 'Admin User',  'admin@autocarssales.test', '$2y$10$jey7PTj01r9YG6crG7MhEOp0YL/zMXeOFD0QS6sR1wogSUEfgGKLe', '+1 212 555 0000', 'United States', NULL, 'admin'),
+(2, 'Desk Staff',  'staff@autocarssales.test', '$2y$10$VGZlzMg95d0t0Lct77PKE.KTUL7j7Kd5UxXWdsfXb8yBc3ZbKjd7u', '+44 20 5550 0000', 'United Kingdom', NULL, 'staff'),
+(3, 'Jane Driver', 'jane@example.com',         '$2y$10$o5tZhU1RNR/9EGL38rikHOja8QgEHwh/8xIKFNNJSpwtyKujBeOTK', '+1 416 555 1234', 'Canada', 'D1234-56789-01234', 'customer');
+
+INSERT INTO cars (id, office_id, make, model, year, category, transmission, fuel_type, seats, doors, color, mileage, plate_number, daily_rate, status, features) VALUES
+(1,  1, 'Toyota',        'Corolla',      2024, 'Compact',  'Automatic', 'Hybrid',   5, 4, 'White',  12000, 'NY-4821', 45.00,  'available',  'Bluetooth, Apple CarPlay, Lane assist'),
+(2,  1, 'Ford',          'Explorer',     2023, 'SUV',      'Automatic', 'Petrol',   7, 5, 'Black',  28000, 'NY-7734', 89.00,  'available',  'AWD, 3rd row, Roof rails'),
+(3,  1, 'Tesla',         'Model 3',      2025, 'Electric', 'Automatic', 'Electric', 5, 4, 'Red',     4000, 'NY-EV31', 99.00,  'available',  'Autopilot, Supercharging, Glass roof'),
+(4,  2, 'Volkswagen',    'Golf',         2023, 'Compact',  'Manual',    'Petrol',   5, 5, 'Blue',   19000, 'LH23 GLF', 39.00, 'available',  'Bluetooth, Parking sensors'),
+(5,  2, 'BMW',           '5 Series',     2024, 'Luxury',   'Automatic', 'Diesel',   5, 4, 'Grey',   15000, 'LH24 BMW', 135.00,'available',  'Leather, Heated seats, Navigation'),
+(6,  2, 'Ford',          'Transit',      2022, 'Van',      'Manual',    'Diesel',   9, 4, 'White',  54000, 'LH22 VAN', 95.00, 'available',  '9 seats, Large boot'),
+(7,  3, 'Peugeot',       '208',          2024, 'Economy',  'Manual',    'Petrol',   5, 5, 'Yellow',  8000, 'FR-208-AA', 32.00,'available',  'Bluetooth, Cruise control'),
+(8,  3, 'Renault',       'Zoe',          2023, 'Electric', 'Automatic', 'Electric', 5, 5, 'White',  21000, 'FR-ZOE-11', 49.00,'available',  'Fast charging, Navigation'),
+(9,  3, 'Citroen',       'C5 Aircross',  2024, 'SUV',      'Automatic', 'Hybrid',   5, 5, 'Green',  11000, 'FR-C5-22', 72.00, 'available',  'Panoramic roof, Comfort seats'),
+(10, 4, 'Toyota',        'Prius',        2024, 'Sedan',    'Automatic', 'Hybrid',   5, 4, 'Silver',  9000, 'TK-1101', 55.00,  'available',  'ETC card, English GPS'),
+(11, 4, 'Honda',         'Fit',          2023, 'Economy',  'Automatic', 'Petrol',   5, 5, 'Blue',   17000, 'TK-2202', 35.00,  'available',  'ETC card, Compact parking'),
+(12, 4, 'Nissan',        'Leaf',         2024, 'Electric', 'Automatic', 'Electric', 5, 5, 'White',   6000, 'TK-EV33', 58.00,  'maintenance','e-Pedal, CHAdeMO charging'),
+(13, 5, 'Lamborghini',   'Huracan',      2023, 'Sports',   'Automatic', 'Petrol',   2, 2, 'Orange',  7000, 'DXB-777', 950.00, 'available',  'V10, Launch control, Carbon trim'),
+(14, 5, 'Nissan',        'Patrol',       2024, 'SUV',      'Automatic', 'Petrol',   8, 5, 'White',  14000, 'DXB-4412', 140.00,'available',  '4x4, Desert mode, 3rd row'),
+(15, 5, 'Mercedes-Benz', 'S-Class',      2025, 'Luxury',   'Automatic', 'Petrol',   5, 4, 'Black',   3000, 'DXB-1001', 320.00,'available',  'Chauffeur package, Massage seats'),
+(16, 6, 'Mazda',         'CX-5',         2023, 'SUV',      'Automatic', 'Petrol',   5, 5, 'Red',    23000, 'SYD-CX5', 75.00,  'available',  'AWD, Apple CarPlay'),
+(17, 6, 'Hyundai',       'i30',          2024, 'Compact',  'Manual',    'Petrol',   5, 5, 'Grey',   10000, 'SYD-I30', 42.00,  'available',  'Bluetooth, Reverse camera'),
+(18, 6, 'Toyota',        'HiAce',        2022, 'Van',      'Automatic', 'Diesel',  12, 4, 'Silver', 61000, 'SYD-HIA', 120.00, 'available',  '12 seats, Roof rack'),
+(19, 7, 'Honda',         'Civic',        2024, 'Sedan',    'Automatic', 'Petrol',   5, 4, 'Black',   8000, 'ON-CVC4', 52.00,  'available',  'Heated seats, Winter tyres'),
+(20, 7, 'Chevrolet',     'Bolt EV',      2023, 'Electric', 'Automatic', 'Electric', 5, 5, 'Blue',   16000, 'ON-BOLT', 60.00,  'available',  'Heat pump, Fast charging'),
+(21, 7, 'Jeep',          'Grand Cherokee',2024,'SUV',      'Automatic', 'Petrol',   5, 5, 'Green',  12000, 'ON-JEEP', 110.00, 'available',  '4x4, Winter package'),
+(22, 8, 'Audi',          'A4',           2024, 'Sedan',    'Automatic', 'Diesel',   5, 4, 'White',  13000, 'B-AU-404', 79.00, 'available',  'Quattro, Virtual cockpit'),
+(23, 8, 'Porsche',       '911 Carrera',  2024, 'Sports',   'Automatic', 'Petrol',   4, 2, 'Silver',  5000, 'B-PO-911', 420.00,'available',  'Sport Chrono, Bose audio'),
+(24, 8, 'Opel',          'Corsa',        2023, 'Economy',  'Manual',    'Petrol',   5, 5, 'Red',    20000, 'B-OP-123', 29.00, 'available',  'Bluetooth, Lane assist');
+
+INSERT INTO bookings (id, user_id, car_id, pickup_office_id, return_office_id, start_date, end_date, days, daily_rate, one_way_fee, total_amount, status, notes) VALUES
+(1, 3, 19, 7, 7, '2026-11-02', '2026-11-06', 4, 52.00,  0.00,  208.00, 'completed', 'Airport pickup'),
+(2, 3, 4,  2, 3, '2026-12-01', '2026-12-05', 4, 39.00, 75.00,  231.00, 'completed', 'One-way London to Paris'),
+(3, 3, 3,  1, 1, '2027-01-10', '2027-01-14', 4, 99.00,  0.00,  396.00, 'confirmed', NULL);
+
+INSERT INTO payments (booking_id, amount, method, reference, paid_at, recorded_by) VALUES
+(1, 208.00, 'card', 'TXN-100001', '2026-11-02 10:15:00', 2),
+(2, 231.00, 'card', 'TXN-100002', '2026-12-01 09:40:00', 2),
+(3, 100.00, 'card', 'TXN-100003', '2026-12-15 18:05:00', 1);
+
+==================================================
+FILE 3
+==================================================
+
+FILE NAME: config.php
+
+FILE PATH: /config.php
+
+FILE PURPOSE:
+Settings: database connection, currency, one-way fee and the base URL. Each value can be overridden by an environment variable.
+
+COMPLETE SOURCE CODE:
+
+<?php
+
+function env(string $key, $default = null)
+{
+    $value = getenv($key);
+
+    if ($value === false || $value === '') {
+        return $default;
+    }
+    return $value;
+}
+
+define('APP_NAME', env('APP_NAME', 'AutoCarsSales'));
+define('CURRENCY', env('CURRENCY', '$'));
+
+define('ONE_WAY_FEE', (float) env('ONE_WAY_FEE', 75));
+
+define('DB_HOST', env('DB_HOST', '127.0.0.1'));
+define('DB_PORT', env('DB_PORT', '3306'));
+define('DB_NAME', env('DB_NAME', 'autocarssales'));
+define('DB_USER', env('DB_USER', 'root'));
+define('DB_PASS', env('DB_PASS', ''));
+
+define('DB_DSN', env('DB_DSN', sprintf(
+    'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
+    DB_HOST, DB_PORT, DB_NAME
+)));
+
+if (env('BASE_URL') !== null) {
+    define('BASE_URL', rtrim(env('BASE_URL'), '/'));
+} else {
+    $webRoot = realpath($_SERVER['DOCUMENT_ROOT'] ?? '');
+    if ($webRoot === false) {
+        $webRoot = '';
+    }
+    $webRoot   = str_replace('\\', '/', $webRoot);
+    $appFolder = str_replace('\\', '/', __DIR__);
+
+    $appIsInsideWebRoot = $webRoot !== '' && strpos($appFolder, $webRoot) === 0;
+
+    define('BASE_URL', $appIsInsideWebRoot
+        ? rtrim(substr($appFolder, strlen($webRoot)), '/')
+        : '');
+}
+
+==================================================
+FILE 4
+==================================================
+
+FILE NAME: bootstrap.php
+
+FILE PATH: /includes/bootstrap.php
+
+FILE PURPOSE:
+Loaded by every page. Opens the PDO connection, starts the session and holds the shared helpers: running queries, escaping output, CSRF tokens, sign-in and role checks, the car availability check and small formatting helpers.
+
+COMPLETE SOURCE CODE:
+
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config.php';
+
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_set_cookie_params([
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+const CATEGORIES    = ['Economy', 'Compact', 'Sedan', 'SUV', 'Luxury', 'Sports', 'Van', 'Electric'];
+const TRANSMISSIONS = ['Automatic', 'Manual'];
+const FUEL_TYPES    = ['Petrol', 'Diesel', 'Hybrid', 'Electric'];
+const CAR_STATUSES  = ['available', 'maintenance', 'retired'];
+
+const BOOKING_STATUSES = ['pending', 'confirmed', 'active', 'completed', 'cancelled'];
+
+const BLOCKING_STATUSES = ['pending', 'confirmed', 'active'];
+
+const PAYMENT_METHODS = [
+    'card'          => 'Card',
+    'cash'          => 'Cash',
+    'bank_transfer' => 'Bank transfer',
+];
+
+function db(): PDO
+{
+    static $pdo = null;
+
+    if ($pdo === null) {
+        try {
+            $pdo = new PDO(DB_DSN, DB_USER, DB_PASS, [
+                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES   => false,
+            ]);
+        } catch (PDOException $error) {
+            http_response_code(500);
+            exit('Database connection failed. Check config.php / DB_* environment variables.');
+        }
+    }
+
+    return $pdo;
+}
+
+function q(string $sql, array $params = []): PDOStatement
+{
+    $statement = db()->prepare($sql);
+    $statement->execute($params);
+    return $statement;
+}
+
+function placeholders(array $items): string
+{
+    $marks = [];
+    foreach ($items as $item) {
+        $marks[] = '?';
+    }
+    return implode(',', $marks);
+}
+
+function e($value): string
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+}
+
+function url(string $path = ''): string
+{
+    return BASE_URL . '/' . ltrim($path, '/');
+}
+
+function redirect(string $path): void
+{
+    header('Location: ' . url($path));
+    exit;
+}
+
+function money($amount): string
+{
+    return CURRENCY . number_format((float) $amount, 2);
+}
+
+function flash(?string $message = null, string $type = 'success')
+{
+    if ($message !== null) {
+        $_SESSION['flash'][] = ['msg' => $message, 'type' => $type];
+        return null;
+    }
+
+    $messages = $_SESSION['flash'] ?? [];
+    unset($_SESSION['flash']);
+    return $messages;
+}
+
+function csrf_token(): string
+{
+    if (empty($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf'];
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '">';
+}
+
+function csrf_check(): void
+{
+    $sentToken = (string) ($_POST['csrf'] ?? '');
+
+    if (!hash_equals(csrf_token(), $sentToken)) {
+        http_response_code(400);
+        exit('Invalid form token. Please go back and try again.');
+    }
+}
+
+function current_user(): ?array
+{
+    static $user = false;
+
+    if ($user === false) {
+        $user = null;
+        if (!empty($_SESSION['user_id'])) {
+            $found = q(
+                'SELECT id, name, email, phone, country, license_number, role FROM users WHERE id = ?',
+                [$_SESSION['user_id']]
+            )->fetch();
+            if ($found) {
+                $user = $found;
+            }
+        }
+    }
+
+    return $user;
+}
+
+function is_staff(): bool
+{
+    $user = current_user();
+    return $user !== null && in_array($user['role'], ['staff', 'admin'], true);
+}
+
+function require_login(): array
+{
+    $user = current_user();
+
+    if ($user === null) {
+        $_SESSION['after_login'] = $_SERVER['REQUEST_URI'] ?? url();
+        flash('Please sign in to continue.', 'info');
+        redirect('login.php');
+    }
+
+    return $user;
+}
+
+function require_staff(): array
+{
+    $user = require_login();
+
+    if (!is_staff()) {
+        http_response_code(403);
+        exit('Staff access only.');
+    }
+
+    return $user;
+}
+
+function require_admin(): array
+{
+    $user = require_staff();
+
+    if ($user['role'] !== 'admin') {
+        http_response_code(403);
+        exit('Administrator access only.');
+    }
+
+    return $user;
+}
+
+function is_safe_local_path(string $path): bool
+{
+    return $path !== ''
+        && $path[0] === '/'
+        && !str_starts_with($path, '//');
+}
+
+function valid_date(string $date): bool
+{
+    $parsed = DateTime::createFromFormat('Y-m-d', $date);
+    return $parsed !== false && $parsed->format('Y-m-d') === $date;
+}
+
+function rental_days(string $start, string $end): int
+{
+    $interval = (new DateTime($start))->diff(new DateTime($end));
+    return (int) $interval->format('%r%a');
+}
+
+function car_is_free(int $carId, string $start, string $end, ?int $ignoreBookingId = null): bool
+{
+    $sql = 'SELECT COUNT(*) FROM bookings
+            WHERE car_id = ?
+              AND status IN (' . placeholders(BLOCKING_STATUSES) . ')
+              AND start_date < ?
+              AND end_date > ?';
+    $params = array_merge([$carId], BLOCKING_STATUSES, [$end, $start]);
+
+    if ($ignoreBookingId !== null) {
+        $sql .= ' AND id <> ?';
+        $params[] = $ignoreBookingId;
+    }
+
+    $overlappingBookings = (int) q($sql, $params)->fetchColumn();
+    return $overlappingBookings === 0;
+}
+
+function offices(): array
+{
+    static $list = null;
+
+    if ($list === null) {
+        $list = q('SELECT * FROM offices ORDER BY country, city')->fetchAll();
+    }
+
+    return $list;
+}
+
+function office_options(): array
+{
+    $options = [];
+    foreach (offices() as $office) {
+        $options[$office['id']] = $office['city'] . ' — ' . $office['name'];
+    }
+    return $options;
+}
+
+function status_badge(string $status): string
+{
+    return '<span class="badge badge-' . e($status) . '">' . e(ucfirst($status)) . '</span>';
+}
+
+function car_icon(string $category): string
+{
+    $icons = [
+        'Economy'  => '🚗',
+        'Compact'  => '🚙',
+        'Sedan'    => '🚘',
+        'SUV'      => '🚙',
+        'Luxury'   => '🏎️',
+        'Sports'   => '🏎️',
+        'Van'      => '🚐',
+        'Electric' => '⚡',
+    ];
+    return $icons[$category] ?? '🚗';
+}
+
+function select_options(array $options, $selected, bool $useKeys = false): string
+{
+    $html = '';
+
+    foreach ($options as $key => $label) {
+        $value = $useKeys ? $key : $label;
+        $isSelected = ((string) $value === (string) $selected) ? ' selected' : '';
+        $html .= '<option value="' . e($value) . '"' . $isSelected . '>' . e($label) . '</option>';
+    }
+
+    return $html;
+}
+
+==================================================
+FILE 5
+==================================================
+
+FILE NAME: header.php
+
+FILE PATH: /includes/header.php
+
+FILE PURPOSE:
+The top of every page: HTML head, navigation menu (customer or admin version) and one-time messages.
+
+COMPLETE SOURCE CODE:
+
+<?php
+
+$user = current_user();
+
+$inAdmin = strpos($_SERVER['SCRIPT_NAME'] ?? '', '/admin/') !== false;
+
+$tabTitle = empty($pageTitle) ? APP_NAME : $pageTitle . ' · ' . APP_NAME;
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><?= e($tabTitle) ?></title>
+  <link rel="stylesheet" href="<?= e(url('assets/css/style.css')) ?>">
+</head>
+<body class="<?= $inAdmin ? 'admin' : 'site' ?>">
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+
+    <a class="brand" href="<?= e(url($inAdmin ? 'admin/' : '')) ?>">
+      🚗 <?= e(APP_NAME) ?>
+      <?php if ($inAdmin): ?><small>Admin desk</small><?php endif; ?>
+    </a>
+
+    <nav>
+      <?php if ($inAdmin): ?>
+        <a href="<?= e(url('admin/')) ?>">Dashboard</a>
+        <a href="<?= e(url('admin/cars.php')) ?>">Vehicles</a>
+        <a href="<?= e(url('admin/bookings.php')) ?>">Bookings</a>
+        <a href="<?= e(url('admin/payments.php')) ?>">Payments</a>
+        <a href="<?= e(url('admin/reports.php')) ?>">Reports</a>
+        <a href="<?= e(url('admin/offices.php')) ?>">Offices</a>
+        <a href="<?= e(url('admin/customers.php')) ?>">Customers</a>
+        <a href="<?= e(url('')) ?>">View site</a>
+      <?php else: ?>
+        <a href="<?= e(url('')) ?>">Find a car</a>
+        <a href="<?= e(url('locations.php')) ?>">Locations</a>
+        <?php if ($user): ?>
+          <a href="<?= e(url('bookings.php')) ?>">My bookings</a>
+        <?php endif; ?>
+        <?php if (is_staff()): ?>
+          <a href="<?= e(url('admin/')) ?>">Admin desk</a>
+        <?php endif; ?>
+      <?php endif; ?>
+
+      <?php if ($user): ?>
+        <span class="who"><?= e($user['name']) ?></span>
+        <a href="<?= e(url('logout.php')) ?>">Sign out</a>
+      <?php else: ?>
+        <a href="<?= e(url('login.php')) ?>">Sign in</a>
+        <a class="btn btn-small" href="<?= e(url('register.php')) ?>">Register</a>
+      <?php endif; ?>
+    </nav>
+
+  </div>
+</header>
+
+<main class="wrap">
+
+<?php foreach (flash() as $flashMessage): ?>
+  <div class="alert alert-<?= e($flashMessage['type']) ?>"><?= e($flashMessage['msg']) ?></div>
+<?php endforeach; ?>
+
+==================================================
+FILE 6
+==================================================
+
+FILE NAME: footer.php
+
+FILE PATH: /includes/footer.php
+
+FILE PURPOSE:
+The bottom of every page.
+
+COMPLETE SOURCE CODE:
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    © <?= date('Y') ?> <?= e(APP_NAME) ?> · Car rental from <?= count(offices()) ?> offices worldwide
+  </div>
+</footer>
+
+</body>
+</html>
+
+==================================================
+FILE 7
+==================================================
+
+FILE NAME: index.php
+
+FILE PATH: /index.php
+
+FILE PURPOSE:
+Home and search page. Filters the fleet by any car specification, office, country and dates, and shows only cars that are free for those dates.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/includes/bootstrap.php';
+
+$filterNames = [
+    'q', 'make', 'category', 'transmission', 'fuel', 'seats', 'doors', 'color',
+    'year_min', 'year_max', 'price_min', 'price_max', 'mileage_max',
+    'country', 'office', 'start', 'end',
+];
+
+$filters = [];
+foreach ($filterNames as $name) {
+    $filters[$name] = trim((string) ($_GET[$name] ?? ''));
+}
+$filters['sort'] = (string) ($_GET['sort'] ?? 'price_asc');
+
+$conditions = ["c.status = 'available'"];
+$params     = [];
+$errors     = [];
+
+if ($filters['q'] !== '') {
+    $conditions[] = '(c.make LIKE ? OR c.model LIKE ? OR c.features LIKE ? OR o.city LIKE ?)';
+    $keyword = '%' . $filters['q'] . '%';
+    array_push($params, $keyword, $keyword, $keyword, $keyword);
+}
+
+$exactFilters = [
+    'make'         => 'c.make',
+    'category'     => 'c.category',
+    'transmission' => 'c.transmission',
+    'fuel'         => 'c.fuel_type',
+    'color'        => 'c.color',
+    'country'      => 'o.country',
+    'office'       => 'c.office_id',
+];
+foreach ($exactFilters as $name => $column) {
+    if ($filters[$name] !== '') {
+        $conditions[] = "$column = ?";
+        $params[] = $filters[$name];
+    }
+}
+
+$numberFilters = [
+    'seats'       => ['c.seats',      '>='],
+    'doors'       => ['c.doors',      '>='],
+    'year_min'    => ['c.year',       '>='],
+    'year_max'    => ['c.year',       '<='],
+    'price_min'   => ['c.daily_rate', '>='],
+    'price_max'   => ['c.daily_rate', '<='],
+    'mileage_max' => ['c.mileage',    '<='],
+];
+foreach ($numberFilters as $name => $rule) {
+    $column = $rule[0];
+    $operator = $rule[1];
+
+    if ($filters[$name] !== '' && is_numeric($filters[$name])) {
+        $conditions[] = "$column $operator ?";
+        $params[] = $filters[$name] + 0;
+    }
+}
+
+$days = null;
+$datesGiven = $filters['start'] !== '' || $filters['end'] !== '';
+
+if ($datesGiven) {
+    if (!valid_date($filters['start']) || !valid_date($filters['end'])) {
+        $errors[] = 'Please choose both a pickup and a return date.';
+    } elseif (rental_days($filters['start'], $filters['end']) < 1) {
+        $errors[] = 'The return date must be after the pickup date.';
+    } elseif ($filters['start'] < date('Y-m-d')) {
+        $errors[] = 'The pickup date cannot be in the past.';
+    } else {
+        $days = rental_days($filters['start'], $filters['end']);
+
+        $conditions[] = 'NOT EXISTS (
+            SELECT 1 FROM bookings b
+            WHERE b.car_id = c.id
+              AND b.status IN (' . placeholders(BLOCKING_STATUSES) . ')
+              AND b.start_date < ?
+              AND b.end_date > ?
+        )';
+        foreach (BLOCKING_STATUSES as $status) {
+            $params[] = $status;
+        }
+        $params[] = $filters['end'];
+        $params[] = $filters['start'];
+    }
+}
+
+$sortOptions = [
+    'price_asc'  => 'c.daily_rate ASC',
+    'price_desc' => 'c.daily_rate DESC',
+    'year_desc'  => 'c.year DESC, c.daily_rate ASC',
+    'seats_desc' => 'c.seats DESC, c.daily_rate ASC',
+    'make'       => 'c.make ASC, c.model ASC',
+];
+$orderBy = $sortOptions[$filters['sort']] ?? $sortOptions['price_asc'];
+
+$sql = 'SELECT c.*, o.name AS office_name, o.city, o.country
+        FROM cars c
+        JOIN offices o ON o.id = c.office_id
+        WHERE ' . implode(' AND ', $conditions) . '
+        ORDER BY ' . $orderBy;
+
+$cars = q($sql, $params)->fetchAll();
+
+$makes     = q("SELECT DISTINCT make  FROM cars WHERE status = 'available' ORDER BY make")->fetchAll(PDO::FETCH_COLUMN);
+$colors    = q("SELECT DISTINCT color FROM cars WHERE status = 'available' ORDER BY color")->fetchAll(PDO::FETCH_COLUMN);
+$countries = q('SELECT DISTINCT country FROM offices ORDER BY country')->fetchAll(PDO::FETCH_COLUMN);
+
+$sortLabels = [
+    'price_asc'  => 'Price: low to high',
+    'price_desc' => 'Price: high to low',
+    'year_desc'  => 'Newest first',
+    'seats_desc' => 'Most seats',
+    'make'       => 'Make A–Z',
+];
+
+$dateQuery = '';
+if ($days !== null) {
+    $dateQuery = '&start=' . urlencode($filters['start']) . '&end=' . urlencode($filters['end']);
+}
+
+$resultText = count($cars) . (count($cars) === 1 ? ' car' : ' cars') . ' found';
+if ($days !== null) {
+    $resultText .= ' available for ' . $days . ($days > 1 ? ' days' : ' day')
+                 . ' (' . $filters['start'] . ' → ' . $filters['end'] . ')';
+}
+
+$pageTitle = 'Find a car';
+require __DIR__ . '/includes/header.php';
+?>
+
+<section class="hero">
+  <h1>Rent the right car, anywhere in the world</h1>
+  <p>Search our fleet by any specification and pick it up from any of our <?= count(offices()) ?> offices.</p>
+</section>
+
+<div class="search-layout">
+
+  <form class="card filters" method="get" action="<?= e(url('')) ?>">
+    <h2>Search</h2>
+
+    <label>Keyword
+      <input type="text" name="q" value="<?= e($filters['q']) ?>" placeholder="Make, model, feature, city">
+    </label>
+
+    <div class="row2">
+      <label>Pickup date<input type="date" name="start" value="<?= e($filters['start']) ?>" min="<?= date('Y-m-d') ?>"></label>
+      <label>Return date<input type="date" name="end" value="<?= e($filters['end']) ?>" min="<?= date('Y-m-d') ?>"></label>
+    </div>
+
+    <label>Country
+      <select name="country"><option value="">Any country</option><?= select_options($countries, $filters['country']) ?></select>
+    </label>
+    <label>Office
+      <select name="office"><option value="">Any office</option><?= select_options(office_options(), $filters['office'], true) ?></select>
+    </label>
+    <label>Make
+      <select name="make"><option value="">Any make</option><?= select_options($makes, $filters['make']) ?></select>
+    </label>
+    <label>Category
+      <select name="category"><option value="">Any category</option><?= select_options(CATEGORIES, $filters['category']) ?></select>
+    </label>
+
+    <div class="row2">
+      <label>Transmission<select name="transmission"><option value="">Any</option><?= select_options(TRANSMISSIONS, $filters['transmission']) ?></select></label>
+      <label>Fuel<select name="fuel"><option value="">Any</option><?= select_options(FUEL_TYPES, $filters['fuel']) ?></select></label>
+    </div>
+    <div class="row2">
+      <label>Min. seats<input type="number" name="seats" min="1" max="20" value="<?= e($filters['seats']) ?>"></label>
+      <label>Min. doors<input type="number" name="doors" min="2" max="5" value="<?= e($filters['doors']) ?>"></label>
+    </div>
+    <div class="row2">
+      <label>Year from<input type="number" name="year_min" min="1990" max="2100" value="<?= e($filters['year_min']) ?>"></label>
+      <label>Year to<input type="number" name="year_max" min="1990" max="2100" value="<?= e($filters['year_max']) ?>"></label>
+    </div>
+    <div class="row2">
+      <label>Price/day from<input type="number" name="price_min" min="0" step="1" value="<?= e($filters['price_min']) ?>"></label>
+      <label>Price/day to<input type="number" name="price_max" min="0" step="1" value="<?= e($filters['price_max']) ?>"></label>
+    </div>
+    <div class="row2">
+      <label>Colour<select name="color"><option value="">Any</option><?= select_options($colors, $filters['color']) ?></select></label>
+      <label>Max. mileage<input type="number" name="mileage_max" min="0" step="1000" value="<?= e($filters['mileage_max']) ?>"></label>
+    </div>
+
+    <label>Sort by
+      <select name="sort"><?= select_options($sortLabels, $filters['sort'], true) ?></select>
+    </label>
+
+    <div class="actions">
+      <button class="btn" type="submit">Search</button>
+      <a class="btn btn-ghost" href="<?= e(url('')) ?>">Reset</a>
+    </div>
+  </form>
+
+  <section class="results">
+
+    <?php foreach ($errors as $error): ?>
+      <div class="alert alert-error"><?= e($error) ?></div>
+    <?php endforeach; ?>
+
+    <p class="muted"><?= e($resultText) ?>.</p>
+
+    <?php if (!$cars): ?>
+      <div class="card empty">No cars match your search. Try widening the filters.</div>
+    <?php endif; ?>
+
+    <div class="grid">
+      <?php foreach ($cars as $car): ?>
+        <article class="card car">
+          <div class="car-art cat-<?= e(strtolower($car['category'])) ?>"><span><?= car_icon($car['category']) ?></span></div>
+
+          <div class="car-body">
+            <h3><?= e($car['make'] . ' ' . $car['model']) ?> <small><?= e($car['year']) ?></small></h3>
+            <p class="muted">📍 <?= e($car['city'] . ', ' . $car['country']) ?></p>
+
+            <ul class="specs">
+              <li><?= e($car['category']) ?></li>
+              <li><?= e($car['transmission']) ?></li>
+              <li><?= e($car['fuel_type']) ?></li>
+              <li><?= e($car['seats']) ?> seats</li>
+              <li><?= e($car['color']) ?></li>
+            </ul>
+
+            <div class="price-row">
+              <div>
+                <strong><?= money($car['daily_rate']) ?></strong><span class="muted">/day</span>
+                <?php if ($days): ?>
+                  <div class="muted small"><?= money($car['daily_rate'] * $days) ?> total</div>
+                <?php endif; ?>
+              </div>
+              <a class="btn" href="<?= e(url('car.php?id=' . $car['id'] . $dateQuery)) ?>">View &amp; reserve</a>
+            </div>
+          </div>
+        </article>
+      <?php endforeach; ?>
+    </div>
+
+  </section>
+</div>
+
+<?php require __DIR__ . '/includes/footer.php'; ?>
+
+==================================================
+FILE 8
+==================================================
+
+FILE NAME: car.php
+
+FILE PATH: /car.php
+
+FILE PURPOSE:
+Details of one car, the dates it is already booked, and the reservation form with a small script that updates the price estimate.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/includes/bootstrap.php';
+
+$carId = (int) ($_GET['id'] ?? 0);
+
+$car = q(
+    'SELECT c.*, o.name AS office_name, o.city, o.country, o.address, o.phone AS office_phone
+     FROM cars c
+     JOIN offices o ON o.id = c.office_id
+     WHERE c.id = ?',
+    [$carId]
+)->fetch();
+
+if (!$car || $car['status'] === 'retired') {
+    http_response_code(404);
+    $pageTitle = 'Not found';
+    require __DIR__ . '/includes/header.php';
+    echo '<div class="card empty">That car could not be found. <a href="' . e(url('')) . '">Back to search</a></div>';
+    require __DIR__ . '/includes/footer.php';
+    exit;
+}
+
+$start = (string) ($_GET['start'] ?? '');
+$end   = (string) ($_GET['end'] ?? '');
+
+$reservedPeriods = q(
+    'SELECT start_date, end_date
+     FROM bookings
+     WHERE car_id = ?
+       AND status IN (' . placeholders(BLOCKING_STATUSES) . ')
+       AND end_date >= ?
+     ORDER BY start_date',
+    array_merge([$carId], BLOCKING_STATUSES, [date('Y-m-d')])
+)->fetchAll();
+
+$features = [];
+foreach (explode(',', (string) $car['features']) as $feature) {
+    $feature = trim($feature);
+    if ($feature !== '') {
+        $features[] = $feature;
+    }
+}
+
+$pageTitle = $car['make'] . ' ' . $car['model'];
+require __DIR__ . '/includes/header.php';
+?>
+
+<p><a href="javascript:history.back()">← Back to results</a></p>
+
+<div class="detail">
+
+  <div class="card">
+    <div class="car-art big cat-<?= e(strtolower($car['category'])) ?>"><span><?= car_icon($car['category']) ?></span></div>
+
+    <div class="car-body">
+      <h1><?= e($car['make'] . ' ' . $car['model']) ?> <small><?= e($car['year']) ?></small></h1>
+      <p class="muted">📍 <?= e($car['office_name']) ?>, <?= e($car['city'] . ', ' . $car['country']) ?> — <?= e($car['address']) ?></p>
+
+      <table class="spec-table">
+        <tr><th>Category</th><td><?= e($car['category']) ?></td>      <th>Transmission</th><td><?= e($car['transmission']) ?></td></tr>
+        <tr><th>Fuel</th>    <td><?= e($car['fuel_type']) ?></td>     <th>Seats</th>       <td><?= e($car['seats']) ?></td></tr>
+        <tr><th>Doors</th>   <td><?= e($car['doors']) ?></td>         <th>Colour</th>      <td><?= e($car['color']) ?></td></tr>
+        <tr><th>Mileage</th> <td><?= number_format((int) $car['mileage']) ?> km</td>
+            <th>Daily rate</th><td><strong><?= money($car['daily_rate']) ?></strong></td></tr>
+      </table>
+
+      <?php if ($features): ?>
+        <h3>Features</h3>
+        <ul class="specs">
+          <?php foreach ($features as $feature): ?><li><?= e($feature) ?></li><?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+
+      <?php if ($reservedPeriods): ?>
+        <h3>Already reserved</h3>
+        <ul class="muted">
+          <?php foreach ($reservedPeriods as $period): ?>
+            <li><?= e($period['start_date']) ?> → <?= e($period['end_date']) ?></li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+    </div>
+  </div>
+
+  <form class="card reserve" method="post" action="<?= e(url('reserve.php')) ?>">
+    <h2>Reserve this car</h2>
+
+    <?php if ($car['status'] !== 'available'): ?>
+      <div class="alert alert-error">This car is currently in maintenance and cannot be reserved.</div>
+    <?php else: ?>
+      <?= csrf_field() ?>
+      <input type="hidden" name="car_id" value="<?= (int) $car['id'] ?>">
+
+      <label>Pickup office
+        <input type="text" value="<?= e($car['city'] . ' — ' . $car['office_name']) ?>" disabled>
+      </label>
+
+      <label>Return office
+        <select name="return_office_id">
+          <?php foreach (offices() as $office): ?>
+            <option value="<?= (int) $office['id'] ?>" <?= $office['id'] == $car['office_id'] ? 'selected' : '' ?>>
+              <?= e($office['city'] . ', ' . $office['country'] . ' — ' . $office['name']) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+      <p class="muted small">Returning to a different office adds a one-way fee of <?= money(ONE_WAY_FEE) ?>.</p>
+
+      <div class="row2">
+        <label>Pickup date<input type="date" name="start" required min="<?= date('Y-m-d') ?>" value="<?= e($start) ?>"></label>
+        <label>Return date<input type="date" name="end" required min="<?= date('Y-m-d', strtotime('+1 day')) ?>" value="<?= e($end) ?>"></label>
+      </div>
+
+      <label>Notes (optional)
+        <textarea name="notes" rows="2" maxlength="500" placeholder="Flight number, child seat…"></textarea>
+      </label>
+
+      <p class="estimate muted"
+         data-rate="<?= e($car['daily_rate']) ?>"
+         data-fee="<?= e(ONE_WAY_FEE) ?>"
+         data-home="<?= (int) $car['office_id'] ?>"></p>
+
+      <?php if (current_user()): ?>
+        <button class="btn btn-block" type="submit">Reserve now</button>
+      <?php else: ?>
+        <button class="btn btn-block" type="submit">Sign in &amp; reserve</button>
+        <p class="muted small">You'll be asked to sign in or create an account first.</p>
+      <?php endif; ?>
+    <?php endif; ?>
+  </form>
+</div>
+
+<script>
+(function () {
+  var form = document.querySelector('form.reserve');
+  if (!form) return;
+  var estimate = form.querySelector('.estimate');
+  if (!estimate) return;
+
+  var currency = <?= json_encode(CURRENCY) ?>;
+  var dailyRate = parseFloat(estimate.dataset.rate);
+  var oneWayFee = parseFloat(estimate.dataset.fee);
+  var homeOfficeId = estimate.dataset.home;
+
+  function updateEstimate() {
+    var start = form.start.value;
+    var end = form.end.value;
+
+    if (!start || !end) {
+      estimate.textContent = '';
+      return;
+    }
+
+    var days = Math.round((new Date(end) - new Date(start)) / 86400000);
+    if (days < 1) {
+      estimate.textContent = 'Return date must be after pickup date.';
+      return;
+    }
+
+    var fee = (form.return_office_id.value !== homeOfficeId) ? oneWayFee : 0;
+    var total = days * dailyRate + fee;
+
+    estimate.textContent = days + (days > 1 ? ' days' : ' day') + ' × ' + currency + dailyRate.toFixed(2)
+      + (fee ? ' + one-way fee ' + currency + fee.toFixed(2) : '')
+      + ' = ' + currency + total.toFixed(2);
+  }
+
+  form.addEventListener('change', updateEstimate);
+  updateEstimate();
+})();
+</script>
+
+<?php require __DIR__ . '/includes/footer.php'; ?>
+
+==================================================
+FILE 9
+==================================================
+
+FILE NAME: reserve.php
+
+FILE PATH: /reserve.php
+
+FILE PURPOSE:
+Handles the reservation form: validates the dates and offices, re-checks availability inside a transaction, calculates the price and saves a pending booking.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/includes/bootstrap.php';
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    redirect('');
+}
+
+csrf_check();
+
+$carId          = (int) ($_POST['car_id'] ?? 0);
+$start          = (string) ($_POST['start'] ?? '');
+$end            = (string) ($_POST['end'] ?? '');
+$returnOfficeId = (int) ($_POST['return_office_id'] ?? 0);
+$notes          = trim((string) ($_POST['notes'] ?? ''));
+
+$backToCar = 'car.php?id=' . $carId . '&start=' . urlencode($start) . '&end=' . urlencode($end);
+
+$user = current_user();
+
+if (!$user) {
+    $_SESSION['after_login'] = url($backToCar);
+    flash('Please sign in or create an account to complete your reservation.', 'info');
+    redirect('login.php');
+}
+
+$car          = q('SELECT * FROM cars WHERE id = ?', [$carId])->fetch();
+$returnOffice = q('SELECT id FROM offices WHERE id = ?', [$returnOfficeId])->fetch();
+
+$error = null;
+
+if (!$car || $car['status'] !== 'available') {
+    $error = 'This car is not available for reservation.';
+} elseif (!$returnOffice) {
+    $error = 'Please choose a valid return office.';
+} elseif (!valid_date($start) || !valid_date($end)) {
+    $error = 'Please choose valid pickup and return dates.';
+} elseif ($start < date('Y-m-d')) {
+    $error = 'The pickup date cannot be in the past.';
+} elseif (rental_days($start, $end) < 1) {
+    $error = 'The return date must be after the pickup date.';
+} elseif (rental_days($start, $end) > 90) {
+    $error = 'Reservations are limited to 90 days. Please contact an office for longer rentals.';
+}
+
+if ($error !== null) {
+    flash($error, 'error');
+    redirect($backToCar);
+}
+
+$days      = rental_days($start, $end);
+$dailyRate = (float) $car['daily_rate'];
+
+$pickupOfficeId = (int) $car['office_id'];
+$oneWayFee      = ($returnOfficeId !== $pickupOfficeId) ? ONE_WAY_FEE : 0.0;
+
+$total = round($days * $dailyRate + $oneWayFee, 2);
+
+$pdo = db();
+$pdo->beginTransaction();
+
+try {
+    if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+        q('SELECT id FROM cars WHERE id = ? FOR UPDATE', [$carId]);
+    }
+
+    if (!car_is_free($carId, $start, $end)) {
+        $pdo->rollBack();
+        flash('Sorry, this car is already reserved for some of those dates. Please pick other dates or another car.', 'error');
+        redirect($backToCar);
+    }
+
+    q(
+        'INSERT INTO bookings
+            (user_id, car_id, pickup_office_id, return_office_id, start_date, end_date,
+             days, daily_rate, one_way_fee, total_amount, status, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+            $user['id'], $carId, $pickupOfficeId, $returnOfficeId, $start, $end,
+            $days, $dailyRate, $oneWayFee, $total, 'pending', ($notes !== '' ? $notes : null),
+        ]
+    );
+    $bookingId = (int) $pdo->lastInsertId();
+
+    $pdo->commit();
+} catch (Throwable $exception) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    throw $exception;
+}
+
+flash("Reservation #$bookingId received! Total " . money($total) . '. Our staff will confirm it shortly.');
+redirect('bookings.php');
+
+==================================================
+FILE 10
+==================================================
+
+FILE NAME: bookings.php
+
+FILE PATH: /bookings.php
+
+FILE PURPOSE:
+My bookings: the signed-in customer's reservations with amount paid, and online cancellation before pickup.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/includes/bootstrap.php';
+
+$user = require_login();
+$today = date('Y-m-d');
+
+function customer_can_cancel(array $booking, string $today): bool
+{
+    return in_array($booking['status'], ['pending', 'confirmed'], true)
+        && $booking['start_date'] > $today;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cancel') {
+    csrf_check();
+
+    $booking = q(
+        'SELECT * FROM bookings WHERE id = ? AND user_id = ?',
+        [(int) $_POST['id'], $user['id']]
+    )->fetch();
+
+    if ($booking && customer_can_cancel($booking, $today)) {
+        q("UPDATE bookings SET status = 'cancelled' WHERE id = ?", [$booking['id']]);
+        flash('Reservation #' . $booking['id'] . ' has been cancelled.');
+    } else {
+        flash('That reservation can no longer be cancelled online. Please contact the pickup office.', 'error');
+    }
+
+    redirect('bookings.php');
+}
+
+$bookings = q(
+    'SELECT b.*,
+            c.make, c.model, c.year, c.category,
+            po.city AS pickup_city, po.name AS pickup_name,
+            ro.city AS return_city, ro.name AS return_name,
+            (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.booking_id = b.id) AS paid
+     FROM bookings b
+     JOIN cars c     ON c.id  = b.car_id
+     JOIN offices po ON po.id = b.pickup_office_id
+     JOIN offices ro ON ro.id = b.return_office_id
+     WHERE b.user_id = ?
+     ORDER BY b.start_date DESC',
+    [$user['id']]
+)->fetchAll();
+
+$pageTitle = 'My bookings';
+require __DIR__ . '/includes/header.php';
+?>
+
+<h1>My bookings</h1>
+
+<?php if (!$bookings): ?>
+  <div class="card empty">You have no reservations yet. <a href="<?= e(url('')) ?>">Find a car</a>.</div>
+<?php else: ?>
+
+<div class="card table-wrap">
+<table class="table">
+  <thead>
+    <tr><th>#</th><th>Car</th><th>Pickup</th><th>Return</th><th>Days</th><th>Total</th><th>Paid</th><th>Status</th><th></th></tr>
+  </thead>
+  <tbody>
+  <?php foreach ($bookings as $booking): ?>
+    <tr>
+      <td><?= (int) $booking['id'] ?></td>
+      <td><?= car_icon($booking['category']) ?> <?= e($booking['make'] . ' ' . $booking['model'] . ' ' . $booking['year']) ?></td>
+      <td>
+        <?= e($booking['start_date']) ?><br>
+        <span class="muted small"><?= e($booking['pickup_city'] . ' — ' . $booking['pickup_name']) ?></span>
+      </td>
+      <td>
+        <?= e($booking['end_date']) ?><br>
+        <span class="muted small"><?= e($booking['return_city'] . ' — ' . $booking['return_name']) ?></span>
+      </td>
+      <td><?= (int) $booking['days'] ?></td>
+      <td>
+        <?= money($booking['total_amount']) ?>
+        <?php if ($booking['one_way_fee'] > 0): ?>
+          <br><span class="muted small">incl. one-way <?= money($booking['one_way_fee']) ?></span>
+        <?php endif; ?>
+      </td>
+      <td><?= money($booking['paid']) ?></td>
+      <td><?= status_badge($booking['status']) ?></td>
+      <td>
+        <?php if (customer_can_cancel($booking, $today)): ?>
+          <form method="post" onsubmit="return confirm('Cancel reservation #<?= (int) $booking['id'] ?>?');">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="cancel">
+            <input type="hidden" name="id" value="<?= (int) $booking['id'] ?>">
+            <button class="btn btn-small btn-danger" type="submit">Cancel</button>
+          </form>
+        <?php endif; ?>
+      </td>
+    </tr>
+  <?php endforeach; ?>
+  </tbody>
+</table>
+</div>
+
+<?php endif; ?>
+
+<?php require __DIR__ . '/includes/footer.php'; ?>
+
+==================================================
+FILE 11
+==================================================
+
+FILE NAME: locations.php
+
+FILE PATH: /locations.php
+
+FILE PURPOSE:
+List of all offices with contact details and the number of available cars.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/includes/bootstrap.php';
+
+$officeList = q(
+    "SELECT o.*,
+            (SELECT COUNT(*) FROM cars c WHERE c.office_id = o.id AND c.status = 'available') AS car_count
+     FROM offices o
+     ORDER BY o.country, o.city"
+)->fetchAll();
+
+$pageTitle = 'Locations';
+require __DIR__ . '/includes/header.php';
+?>
+
+<h1>Our offices</h1>
+<p class="muted">Pick up from any office and return to any other — a one-way fee of <?= money(ONE_WAY_FEE) ?> applies.</p>
+
+<div class="grid">
+  <?php foreach ($officeList as $office): ?>
+    <div class="card office">
+      <h3><?= e($office['city']) ?>, <?= e($office['country']) ?></h3>
+      <p><strong><?= e($office['name']) ?></strong><br><?= e($office['address']) ?></p>
+      <p class="muted small"><?= e($office['phone'] ?? '') ?><br><?= e($office['email'] ?? '') ?></p>
+
+      <?php $carWord = ($office['car_count'] == 1) ? 'car' : 'cars'; ?>
+      <a class="btn btn-small" href="<?= e(url('?office=' . $office['id'])) ?>">See <?= (int) $office['car_count'] ?> <?= $carWord ?></a>
+    </div>
+  <?php endforeach; ?>
+</div>
+
+<?php require __DIR__ . '/includes/footer.php'; ?>
+
+==================================================
+FILE 12
+==================================================
+
+FILE NAME: register.php
+
+FILE PATH: /register.php
+
+FILE PURPOSE:
+Customer sign-up form. Validates the fields and stores the password as a bcrypt hash.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/includes/bootstrap.php';
+
+if (current_user()) {
+    redirect('');
+}
+
+$form = [
+    'name'           => '',
+    'email'          => '',
+    'phone'          => '',
+    'country'        => '',
+    'license_number' => '',
+];
+$errors = [];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+
+    foreach (array_keys($form) as $field) {
+        $form[$field] = trim((string) ($_POST[$field] ?? ''));
+    }
+    $form['email']   = strtolower($form['email']);
+    $password        = (string) ($_POST['password'] ?? '');
+    $passwordConfirm = (string) ($_POST['password_confirm'] ?? '');
+
+    if ($form['name'] === '') {
+        $errors[] = 'Please enter your name.';
+    }
+    if (!filter_var($form['email'], FILTER_VALIDATE_EMAIL)) {
+        $errors[] = 'Please enter a valid email address.';
+    }
+    if (strlen($password) < 8) {
+        $errors[] = 'Password must be at least 8 characters.';
+    }
+    if ($password !== $passwordConfirm) {
+        $errors[] = 'Passwords do not match.';
+    }
+    if (!$errors && q('SELECT 1 FROM users WHERE email = ?', [$form['email']])->fetch()) {
+        $errors[] = 'An account with that email already exists.';
+    }
+
+    if (!$errors) {
+        q(
+            "INSERT INTO users (name, email, password_hash, phone, country, license_number, role)
+             VALUES (?, ?, ?, ?, ?, ?, 'customer')",
+            [
+                $form['name'],
+                $form['email'],
+                password_hash($password, PASSWORD_DEFAULT),
+                $form['phone'] !== '' ? $form['phone'] : null,
+                $form['country'] !== '' ? $form['country'] : null,
+                $form['license_number'] !== '' ? $form['license_number'] : null,
+            ]
+        );
+
+        session_regenerate_id(true);
+        $_SESSION['user_id'] = (int) db()->lastInsertId();
+        flash('Welcome to ' . APP_NAME . ', ' . $form['name'] . '!');
+
+        $comeBackTo = (string) ($_SESSION['after_login'] ?? '');
+        unset($_SESSION['after_login']);
+
+        if (is_safe_local_path($comeBackTo)) {
+            header('Location: ' . $comeBackTo);
+            exit;
+        }
+        redirect('');
+    }
+}
+
+$pageTitle = 'Create account';
+require __DIR__ . '/includes/header.php';
+?>
+
+<form class="card narrow" method="post">
+  <h1>Create your account</h1>
+
+  <?php foreach ($errors as $error): ?>
+    <div class="alert alert-error"><?= e($error) ?></div>
+  <?php endforeach; ?>
+
+  <?= csrf_field() ?>
+  <label>Full name<input type="text" name="name" required value="<?= e($form['name']) ?>"></label>
+  <label>Email<input type="email" name="email" required value="<?= e($form['email']) ?>"></label>
+
+  <div class="row2">
+    <label>Phone<input type="tel" name="phone" value="<?= e($form['phone']) ?>"></label>
+    <label>Country<input type="text" name="country" value="<?= e($form['country']) ?>"></label>
+  </div>
+
+  <label>Driving licence number<input type="text" name="license_number" value="<?= e($form['license_number']) ?>"></label>
+
+  <div class="row2">
+    <label>Password<input type="password" name="password" required minlength="8"></label>
+    <label>Confirm password<input type="password" name="password_confirm" required minlength="8"></label>
+  </div>
+
+  <button class="btn btn-block" type="submit">Create account</button>
+  <p class="muted">Already registered? <a href="<?= e(url('login.php')) ?>">Sign in</a>.</p>
+</form>
+
+<?php require __DIR__ . '/includes/footer.php'; ?>
+
+==================================================
+FILE 13
+==================================================
+
+FILE NAME: login.php
+
+FILE PATH: /login.php
+
+FILE PURPOSE:
+Sign-in form. Checks the password hash, starts a new session and sends the user back to the page they came from.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/includes/bootstrap.php';
+
+if (current_user()) {
+    redirect(is_staff() ? 'admin/' : '');
+}
+
+$email = '';
+$error = null;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+
+    $email    = strtolower(trim((string) ($_POST['email'] ?? '')));
+    $password = (string) ($_POST['password'] ?? '');
+
+    $user = q('SELECT id, password_hash, role FROM users WHERE email = ?', [$email])->fetch();
+
+    if ($user && password_verify($password, $user['password_hash'])) {
+        session_regenerate_id(true);
+        $_SESSION['user_id'] = (int) $user['id'];
+
+        $comeBackTo = (string) ($_SESSION['after_login'] ?? '');
+        unset($_SESSION['after_login']);
+
+        if (is_safe_local_path($comeBackTo)) {
+            header('Location: ' . $comeBackTo);
+            exit;
+        }
+
+        $isStaff = in_array($user['role'], ['staff', 'admin'], true);
+        redirect($isStaff ? 'admin/' : '');
+    }
+
+    $error = 'Incorrect email or password.';
+}
+
+$pageTitle = 'Sign in';
+require __DIR__ . '/includes/header.php';
+?>
+
+<form class="card narrow" method="post">
+  <h1>Sign in</h1>
+
+  <?php if ($error): ?>
+    <div class="alert alert-error"><?= e($error) ?></div>
+  <?php endif; ?>
+
+  <?= csrf_field() ?>
+  <label>Email<input type="email" name="email" required autofocus value="<?= e($email) ?>"></label>
+  <label>Password<input type="password" name="password" required></label>
+  <button class="btn btn-block" type="submit">Sign in</button>
+
+  <p class="muted">New here? <a href="<?= e(url('register.php')) ?>">Create an account</a>.</p>
+</form>
+
+<?php require __DIR__ . '/includes/footer.php'; ?>
+
+==================================================
+FILE 14
+==================================================
+
+FILE NAME: logout.php
+
+FILE PATH: /logout.php
+
+FILE PURPOSE:
+Signs the user out.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/includes/bootstrap.php';
+
+$_SESSION = [];
+session_destroy();
+
+session_start();
+flash('You have been signed out.', 'info');
+redirect('');
+
+==================================================
+FILE 15
+==================================================
+
+FILE NAME: index.php
+
+FILE PATH: /admin/index.php
+
+FILE PURPOSE:
+Staff dashboard: key numbers, pickups and returns in the next 7 days, and the latest bookings.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/../includes/bootstrap.php';
+require_staff();
+
+$today        = date('Y-m-d');
+$inSevenDays  = date('Y-m-d', strtotime('+7 days'));
+$startOfMonth = date('Y-m-01');
+
+$fleetSize = q("SELECT COUNT(*) FROM cars WHERE status <> 'retired'")->fetchColumn();
+
+$inMaintenance = q("SELECT COUNT(*) FROM cars WHERE status = 'maintenance'")->fetchColumn();
+
+$pendingBookings = q("SELECT COUNT(*) FROM bookings WHERE status = 'pending'")->fetchColumn();
+
+$carsOutToday = q(
+    "SELECT COUNT(*) FROM bookings
+     WHERE status IN ('confirmed', 'active') AND start_date <= ? AND end_date > ?",
+    [$today, $today]
+)->fetchColumn();
+
+$revenueThisMonth = q(
+    'SELECT COALESCE(SUM(amount), 0) FROM payments WHERE paid_at >= ?',
+    [$startOfMonth]
+)->fetchColumn();
+
+$outstandingBalance = q(
+    "SELECT COALESCE(SUM(
+         b.total_amount - (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.booking_id = b.id)
+     ), 0)
+     FROM bookings b
+     WHERE b.status IN ('confirmed', 'active', 'completed')"
+)->fetchColumn();
+
+$stats = [
+    'Fleet size'          => $fleetSize,
+    'In maintenance'      => $inMaintenance,
+    'Pending bookings'    => $pendingBookings,
+    'Cars out today'      => $carsOutToday,
+    'Revenue this month'  => money($revenueThisMonth),
+    'Outstanding balance' => money($outstandingBalance),
+];
+
+$pickups = q(
+    "SELECT b.id, b.start_date, u.name, c.make, c.model, c.plate_number, o.city
+     FROM bookings b
+     JOIN users u   ON u.id = b.user_id
+     JOIN cars c    ON c.id = b.car_id
+     JOIN offices o ON o.id = b.pickup_office_id
+     WHERE b.status IN ('pending', 'confirmed')
+       AND b.start_date BETWEEN ? AND ?
+     ORDER BY b.start_date
+     LIMIT 10",
+    [$today, $inSevenDays]
+)->fetchAll();
+
+$returns = q(
+    "SELECT b.id, b.end_date, u.name, c.make, c.model, c.plate_number, o.city
+     FROM bookings b
+     JOIN users u   ON u.id = b.user_id
+     JOIN cars c    ON c.id = b.car_id
+     JOIN offices o ON o.id = b.return_office_id
+     WHERE b.status = 'active'
+       AND b.end_date <= ?
+     ORDER BY b.end_date
+     LIMIT 10",
+    [$inSevenDays]
+)->fetchAll();
+
+$latestBookings = q(
+    'SELECT b.id, b.status, b.total_amount, b.created_at, u.name, c.make, c.model
+     FROM bookings b
+     JOIN users u ON u.id = b.user_id
+     JOIN cars c  ON c.id = b.car_id
+     ORDER BY b.id DESC
+     LIMIT 8'
+)->fetchAll();
+
+$pageTitle = 'Dashboard';
+require __DIR__ . '/../includes/header.php';
+?>
+
+<h1>Dashboard</h1>
+
+<div class="stats">
+  <?php foreach ($stats as $label => $value): ?>
+    <div class="card stat">
+      <div class="stat-value"><?= e($value) ?></div>
+      <div class="muted"><?= e($label) ?></div>
+    </div>
+  <?php endforeach; ?>
+</div>
+
+<div class="two-col">
+
+  <div class="card">
+    <h2>Pickups in the next 7 days</h2>
+    <?php if (!$pickups): ?>
+      <p class="muted">None scheduled.</p>
+    <?php else: ?>
+      <table class="table">
+        <tr><th>#</th><th>Date</th><th>Customer</th><th>Car</th><th>Office</th></tr>
+        <?php foreach ($pickups as $row): ?>
+          <tr>
+            <td><a href="<?= e(url('admin/bookings.php?id=' . $row['id'])) ?>"><?= (int) $row['id'] ?></a></td>
+            <td><?= e($row['start_date']) ?></td>
+            <td><?= e($row['name']) ?></td>
+            <td><?= e($row['make'] . ' ' . $row['model']) ?> <span class="muted small"><?= e($row['plate_number']) ?></span></td>
+            <td><?= e($row['city']) ?></td>
+          </tr>
+        <?php endforeach; ?>
+      </table>
+    <?php endif; ?>
+  </div>
+
+  <div class="card">
+    <h2>Returns due (next 7 days &amp; overdue)</h2>
+    <?php if (!$returns): ?>
+      <p class="muted">No returns due.</p>
+    <?php else: ?>
+      <table class="table">
+        <tr><th>#</th><th>Due</th><th>Customer</th><th>Car</th><th>Office</th></tr>
+        <?php foreach ($returns as $row): ?>
+          <tr class="<?= $row['end_date'] < $today ? 'overdue' : '' ?>">
+            <td><a href="<?= e(url('admin/bookings.php?id=' . $row['id'])) ?>"><?= (int) $row['id'] ?></a></td>
+            <td><?= e($row['end_date']) ?></td>
+            <td><?= e($row['name']) ?></td>
+            <td><?= e($row['make'] . ' ' . $row['model']) ?> <span class="muted small"><?= e($row['plate_number']) ?></span></td>
+            <td><?= e($row['city']) ?></td>
+          </tr>
+        <?php endforeach; ?>
+      </table>
+    <?php endif; ?>
+  </div>
+
+</div>
+
+<div class="card">
+  <h2>Latest bookings</h2>
+  <table class="table">
+    <tr><th>#</th><th>Created</th><th>Customer</th><th>Car</th><th>Total</th><th>Status</th></tr>
+    <?php foreach ($latestBookings as $row): ?>
+      <tr>
+        <td><a href="<?= e(url('admin/bookings.php?id=' . $row['id'])) ?>"><?= (int) $row['id'] ?></a></td>
+        <td><?= e(substr((string) $row['created_at'], 0, 16)) ?></td>
+        <td><?= e($row['name']) ?></td>
+        <td><?= e($row['make'] . ' ' . $row['model']) ?></td>
+        <td><?= money($row['total_amount']) ?></td>
+        <td><?= status_badge($row['status']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+  </table>
+</div>
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>
+
+==================================================
+FILE 16
+==================================================
+
+FILE NAME: cars.php
+
+FILE PATH: /admin/cars.php
+
+FILE PURPOSE:
+Vehicle management: list and filter cars, add and edit a car, change its status, delete or retire it.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/../includes/bootstrap.php';
+require_staff();
+
+const CAR_FIELDS = [
+    'office_id', 'make', 'model', 'year', 'category', 'transmission', 'fuel_type',
+    'seats', 'doors', 'color', 'mileage', 'plate_number', 'daily_rate', 'status', 'features',
+];
+
+function validate_car(array $car, int $carId): array
+{
+    $errors = [];
+    $nextYear = (int) date('Y') + 1;
+
+    if (!q('SELECT 1 FROM offices WHERE id = ?', [(int) $car['office_id']])->fetch()) {
+        $errors[] = 'Choose an office.';
+    }
+    if ($car['make'] === '' || $car['model'] === '') {
+        $errors[] = 'Make and model are required.';
+    }
+    if (!ctype_digit($car['year']) || $car['year'] < 1990 || $car['year'] > $nextYear) {
+        $errors[] = 'Enter a valid year.';
+    }
+    if (!in_array($car['category'], CATEGORIES, true)) {
+        $errors[] = 'Choose a category.';
+    }
+    if (!in_array($car['transmission'], TRANSMISSIONS, true)) {
+        $errors[] = 'Choose a transmission.';
+    }
+    if (!in_array($car['fuel_type'], FUEL_TYPES, true)) {
+        $errors[] = 'Choose a fuel type.';
+    }
+    if (!in_array($car['status'], CAR_STATUSES, true)) {
+        $errors[] = 'Choose a status.';
+    }
+    if (!ctype_digit($car['seats']) || $car['seats'] < 1 || $car['seats'] > 20) {
+        $errors[] = 'Seats must be 1–20.';
+    }
+    if (!ctype_digit($car['doors']) || $car['doors'] < 2 || $car['doors'] > 6) {
+        $errors[] = 'Doors must be 2–6.';
+    }
+    if (!ctype_digit($car['mileage'])) {
+        $errors[] = 'Mileage must be a whole number.';
+    }
+    if (!is_numeric($car['daily_rate']) || $car['daily_rate'] <= 0) {
+        $errors[] = 'Daily rate must be positive.';
+    }
+    if ($car['color'] === '') {
+        $errors[] = 'Colour is required.';
+    }
+
+    if ($car['plate_number'] === '') {
+        $errors[] = 'Plate number is required.';
+    } elseif (q('SELECT 1 FROM cars WHERE plate_number = ? AND id <> ?', [$car['plate_number'], $carId])->fetch()) {
+        $errors[] = 'Another car already uses that plate number.';
+    }
+
+    return $errors;
+}
+
+$action = $_GET['action'] ?? 'list';
+$errors = [];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    $carId = (int) ($_POST['id'] ?? 0);
+
+    if (($_POST['action'] ?? '') === 'delete') {
+        $hasBookings = q('SELECT 1 FROM bookings WHERE car_id = ? LIMIT 1', [$carId])->fetch();
+
+        if ($hasBookings) {
+            q("UPDATE cars SET status = 'retired' WHERE id = ?", [$carId]);
+            flash('This car has booking history, so it was retired instead of deleted.', 'info');
+        } else {
+            q('DELETE FROM cars WHERE id = ?', [$carId]);
+            flash('Car deleted.');
+        }
+        redirect('admin/cars.php');
+    }
+
+    $car = [];
+    foreach (CAR_FIELDS as $field) {
+        $car[$field] = trim((string) ($_POST[$field] ?? ''));
+    }
+    $car['plate_number'] = strtoupper($car['plate_number']);
+
+    $errors = validate_car($car, $carId);
+
+    if (!$errors) {
+        $values = [];
+        foreach (CAR_FIELDS as $field) {
+            $values[] = ($field === 'features' && $car[$field] === '') ? null : $car[$field];
+        }
+
+        if ($carId) {
+            $setParts = [];
+            foreach (CAR_FIELDS as $field) {
+                $setParts[] = "$field = ?";
+            }
+            $setPart = implode(', ', $setParts);
+            q("UPDATE cars SET $setPart WHERE id = ?", array_merge($values, [$carId]));
+            flash('Car updated.');
+        } else {
+            $columns = implode(', ', CAR_FIELDS);
+            q("INSERT INTO cars ($columns) VALUES (" . placeholders(CAR_FIELDS) . ')', $values);
+            flash('Car added to the fleet.');
+        }
+        redirect('admin/cars.php');
+    }
+
+    $action = 'edit';
+    $car['id'] = $carId;
+}
+
+if ($action === 'edit' || $action === 'new') {
+    if (!isset($car)) {
+        $car = null;
+        if ($action === 'edit') {
+            $car = q('SELECT * FROM cars WHERE id = ?', [(int) ($_GET['id'] ?? 0)])->fetch();
+        }
+        if (!$car) {
+            $car = [];
+            foreach (CAR_FIELDS as $field) {
+                $car[$field] = '';
+            }
+            $car['id']     = 0;
+            $car['doors']  = 4;
+            $car['status'] = 'available';
+            $car['year']   = date('Y');
+        }
+    }
+
+    $pageTitle = $car['id'] ? 'Edit car' : 'Add car';
+    require __DIR__ . '/../includes/header.php';
+    ?>
+
+    <p><a href="<?= e(url('admin/cars.php')) ?>">← All vehicles</a></p>
+
+    <form class="card form-grid" method="post" action="<?= e(url('admin/cars.php')) ?>">
+      <h1 class="span-all"><?= e($pageTitle) ?></h1>
+
+      <?php foreach ($errors as $error): ?>
+        <div class="alert alert-error span-all"><?= e($error) ?></div>
+      <?php endforeach; ?>
+
+      <?= csrf_field() ?>
+      <input type="hidden" name="id" value="<?= (int) $car['id'] ?>">
+
+      <label>Make<input name="make" required value="<?= e($car['make']) ?>"></label>
+      <label>Model<input name="model" required value="<?= e($car['model']) ?>"></label>
+      <label>Year<input type="number" name="year" required value="<?= e($car['year']) ?>"></label>
+      <label>Plate number<input name="plate_number" required value="<?= e($car['plate_number']) ?>"></label>
+      <label>Category<select name="category"><?= select_options(CATEGORIES, $car['category']) ?></select></label>
+      <label>Transmission<select name="transmission"><?= select_options(TRANSMISSIONS, $car['transmission']) ?></select></label>
+      <label>Fuel<select name="fuel_type"><?= select_options(FUEL_TYPES, $car['fuel_type']) ?></select></label>
+      <label>Colour<input name="color" required value="<?= e($car['color']) ?>"></label>
+      <label>Seats<input type="number" name="seats" min="1" max="20" required value="<?= e($car['seats']) ?>"></label>
+      <label>Doors<input type="number" name="doors" min="2" max="6" required value="<?= e($car['doors']) ?>"></label>
+      <label>Mileage (km)<input type="number" name="mileage" min="0" required value="<?= e($car['mileage']) ?>"></label>
+      <label>Daily rate<input type="number" name="daily_rate" min="1" step="0.01" required value="<?= e($car['daily_rate']) ?>"></label>
+      <label>Office<select name="office_id"><?= select_options(office_options(), $car['office_id'], true) ?></select></label>
+      <label>Status<select name="status"><?= select_options(CAR_STATUSES, $car['status']) ?></select></label>
+      <label class="span-all">Features (comma separated)<input name="features" value="<?= e($car['features']) ?>"></label>
+
+      <div class="actions span-all"><button class="btn" type="submit">Save</button></div>
+    </form>
+
+    <?php
+    require __DIR__ . '/../includes/footer.php';
+    exit;
+}
+
+$searchText   = trim((string) ($_GET['q'] ?? ''));
+$officeFilter = (string) ($_GET['office'] ?? '');
+$statusFilter = (string) ($_GET['status'] ?? '');
+
+$conditions = ['1=1'];
+$params     = [];
+
+if ($searchText !== '') {
+    $conditions[] = '(c.make LIKE ? OR c.model LIKE ? OR c.plate_number LIKE ?)';
+    array_push($params, "%$searchText%", "%$searchText%", "%$searchText%");
+}
+if ($officeFilter !== '') {
+    $conditions[] = 'c.office_id = ?';
+    $params[] = $officeFilter;
+}
+if ($statusFilter !== '') {
+    $conditions[] = 'c.status = ?';
+    $params[] = $statusFilter;
+}
+
+$cars = q(
+    'SELECT c.*, o.city
+     FROM cars c
+     JOIN offices o ON o.id = c.office_id
+     WHERE ' . implode(' AND ', $conditions) . '
+     ORDER BY o.city, c.make, c.model',
+    $params
+)->fetchAll();
+
+$officeCities = [];
+foreach (offices() as $office) {
+    $officeCities[$office['id']] = $office['city'];
+}
+
+$pageTitle = 'Vehicles';
+require __DIR__ . '/../includes/header.php';
+?>
+
+<div class="page-head">
+  <h1>Vehicles</h1>
+  <a class="btn" href="<?= e(url('admin/cars.php?action=new')) ?>">+ Add car</a>
+</div>
+
+<form class="card inline-filters" method="get">
+  <input name="q" placeholder="Make, model or plate" value="<?= e($searchText) ?>">
+  <select name="office"><option value="">All offices</option><?= select_options($officeCities, $officeFilter, true) ?></select>
+  <select name="status"><option value="">Any status</option><?= select_options(CAR_STATUSES, $statusFilter) ?></select>
+  <button class="btn" type="submit">Filter</button>
+</form>
+
+<div class="card table-wrap">
+<table class="table">
+  <thead>
+    <tr><th>Plate</th><th>Car</th><th>Specs</th><th>Office</th><th>Rate</th><th>Status</th><th></th></tr>
+  </thead>
+  <tbody>
+  <?php foreach ($cars as $car): ?>
+    <tr>
+      <td><code><?= e($car['plate_number']) ?></code></td>
+      <td><?= car_icon($car['category']) ?> <?= e($car['make'] . ' ' . $car['model'] . ' ' . $car['year']) ?></td>
+      <td class="small">
+        <?= e($car['category'] . ' · ' . $car['transmission'] . ' · ' . $car['fuel_type'] . ' · ' . $car['seats'] . ' seats · ' . $car['color']) ?>
+      </td>
+      <td><?= e($car['city']) ?></td>
+      <td><?= money($car['daily_rate']) ?></td>
+      <td><?= status_badge($car['status']) ?></td>
+      <td class="nowrap">
+        <a class="btn btn-small btn-ghost" href="<?= e(url('admin/cars.php?action=edit&id=' . $car['id'])) ?>">Edit</a>
+        <form method="post" class="inline" onsubmit="return confirm('Delete or retire this car?');">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="delete">
+          <input type="hidden" name="id" value="<?= (int) $car['id'] ?>">
+          <button class="btn btn-small btn-danger" type="submit">Delete</button>
+        </form>
+      </td>
+    </tr>
+  <?php endforeach; ?>
+
+  <?php if (!$cars): ?>
+    <tr><td colspan="7" class="muted">No vehicles found.</td></tr>
+  <?php endif; ?>
+  </tbody>
+</table>
+</div>
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>
+
+==================================================
+FILE 17
+==================================================
+
+FILE NAME: bookings.php
+
+FILE PATH: /admin/bookings.php
+
+FILE PURPOSE:
+Booking management: search bookings, and on one booking's page move it through confirm, pick-up (active) and return (completed), record payments and keep notes.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/../includes/bootstrap.php';
+$staff = require_staff();
+
+const NEXT_STATUSES = [
+    'pending'   => ['confirmed' => 'Confirm',                      'cancelled' => 'Cancel'],
+    'confirmed' => ['active'    => 'Hand over car (start rental)', 'cancelled' => 'Cancel'],
+    'active'    => ['completed' => 'Car returned (complete)'],
+    'completed' => [],
+    'cancelled' => [],
+];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+
+    $bookingId = (int) ($_POST['id'] ?? 0);
+    $booking   = q('SELECT * FROM bookings WHERE id = ?', [$bookingId])->fetch();
+
+    if (!$booking) {
+        flash('Booking not found.', 'error');
+        redirect('admin/bookings.php');
+    }
+
+    $action = $_POST['action'] ?? '';
+
+    if ($action === 'status') {
+        $newStatus = (string) ($_POST['to'] ?? '');
+        $allowed   = NEXT_STATUSES[$booking['status']];
+
+        if (!isset($allowed[$newStatus])) {
+            flash("Cannot move a {$booking['status']} booking to $newStatus.", 'error');
+        } elseif ($newStatus === 'confirmed'
+                  && !car_is_free((int) $booking['car_id'], $booking['start_date'], $booking['end_date'], (int) $booking['id'])) {
+            flash('Cannot confirm: the car is already held by another booking for these dates.', 'error');
+        } else {
+            $pdo = db();
+            $pdo->beginTransaction();
+
+            q('UPDATE bookings SET status = ? WHERE id = ?', [$newStatus, $bookingId]);
+
+            if ($newStatus === 'completed') {
+                q('UPDATE cars SET office_id = ? WHERE id = ?', [$booking['return_office_id'], $booking['car_id']]);
+
+                $newMileage = trim((string) ($_POST['mileage'] ?? ''));
+                if ($newMileage !== '' && ctype_digit($newMileage)) {
+                    q(
+                        'UPDATE cars SET mileage = ? WHERE id = ? AND mileage <= ?',
+                        [(int) $newMileage, $booking['car_id'], (int) $newMileage]
+                    );
+                }
+            }
+
+            $pdo->commit();
+            flash("Booking #$bookingId is now $newStatus.");
+        }
+    }
+
+    if ($action === 'payment') {
+        $amount = (float) ($_POST['amount'] ?? 0);
+        $method = (string) ($_POST['method'] ?? '');
+
+        if ($amount <= 0 || !isset(PAYMENT_METHODS[$method])) {
+            flash('Enter a positive amount and a payment method.', 'error');
+        } else {
+            $reference = trim((string) ($_POST['reference'] ?? ''));
+            q(
+                'INSERT INTO payments (booking_id, amount, method, reference, paid_at, recorded_by)
+                 VALUES (?, ?, ?, ?, ?, ?)',
+                [$bookingId, round($amount, 2), $method, ($reference !== '' ? $reference : null), date('Y-m-d H:i:s'), $staff['id']]
+            );
+            flash('Payment of ' . money($amount) . " recorded for booking #$bookingId.");
+        }
+    }
+
+    if ($action === 'notes') {
+        $notes = trim((string) ($_POST['notes'] ?? ''));
+        q('UPDATE bookings SET notes = ? WHERE id = ?', [($notes !== '' ? $notes : null), $bookingId]);
+        flash('Notes saved.');
+    }
+
+    redirect('admin/bookings.php?id=' . $bookingId);
+}
+
+if (isset($_GET['id'])) {
+    $booking = q(
+        'SELECT b.*,
+                u.name, u.email, u.phone, u.license_number, u.country AS customer_country,
+                c.make, c.model, c.year, c.plate_number, c.category, c.mileage,
+                po.city AS pickup_city, po.name AS pickup_name,
+                ro.city AS return_city, ro.name AS return_name
+         FROM bookings b
+         JOIN users u    ON u.id  = b.user_id
+         JOIN cars c     ON c.id  = b.car_id
+         JOIN offices po ON po.id = b.pickup_office_id
+         JOIN offices ro ON ro.id = b.return_office_id
+         WHERE b.id = ?',
+        [(int) $_GET['id']]
+    )->fetch();
+
+    if (!$booking) {
+        flash('Booking not found.', 'error');
+        redirect('admin/bookings.php');
+    }
+
+    $payments = q(
+        'SELECT p.*, u.name AS recorded_name
+         FROM payments p
+         LEFT JOIN users u ON u.id = p.recorded_by
+         WHERE p.booking_id = ?
+         ORDER BY p.paid_at',
+        [$booking['id']]
+    )->fetchAll();
+
+    $paid = 0;
+    foreach ($payments as $payment) {
+        $paid += $payment['amount'];
+    }
+    $balance = (float) $booking['total_amount'] - $paid;
+    $nextStatuses = NEXT_STATUSES[$booking['status']];
+
+    $pageTitle = 'Booking #' . $booking['id'];
+    require __DIR__ . '/../includes/header.php';
+    ?>
+
+    <p><a href="<?= e(url('admin/bookings.php')) ?>">← All bookings</a></p>
+    <div class="page-head"><h1>Booking #<?= (int) $booking['id'] ?> <?= status_badge($booking['status']) ?></h1></div>
+
+    <div class="two-col">
+
+      <div class="card">
+        <h2>Rental</h2>
+        <table class="spec-table">
+          <tr><th>Car</th>
+              <td><?= car_icon($booking['category']) ?> <?= e($booking['make'] . ' ' . $booking['model'] . ' ' . $booking['year']) ?>
+                  <code><?= e($booking['plate_number']) ?></code></td></tr>
+          <tr><th>Pickup</th><td><?= e($booking['start_date']) ?> — <?= e($booking['pickup_city'] . ', ' . $booking['pickup_name']) ?></td></tr>
+          <tr><th>Return</th><td><?= e($booking['end_date']) ?> — <?= e($booking['return_city'] . ', ' . $booking['return_name']) ?></td></tr>
+          <tr><th>Price</th>
+              <td><?= (int) $booking['days'] ?> days × <?= money($booking['daily_rate']) ?>
+                  <?= $booking['one_way_fee'] > 0 ? ' + one-way ' . money($booking['one_way_fee']) : '' ?>
+                  = <strong><?= money($booking['total_amount']) ?></strong></td></tr>
+          <tr><th>Booked</th><td><?= e($booking['created_at']) ?></td></tr>
+        </table>
+
+        <h3>Customer</h3>
+        <p>
+          <?= e($booking['name']) ?><br>
+          <a href="mailto:<?= e($booking['email']) ?>"><?= e($booking['email']) ?></a><br>
+          <?= e($booking['phone'] ?? '') ?>
+          <?php if ($booking['license_number']): ?><br>Licence: <?= e($booking['license_number']) ?><?php endif; ?>
+          <?php if ($booking['customer_country']): ?><br><?= e($booking['customer_country']) ?><?php endif; ?>
+        </p>
+
+        <?php if ($nextStatuses): ?>
+          <h3>Update status</h3>
+          <div class="actions">
+            <?php foreach ($nextStatuses as $newStatus => $buttonText): ?>
+              <form method="post" class="inline">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="status">
+                <input type="hidden" name="id" value="<?= (int) $booking['id'] ?>">
+                <input type="hidden" name="to" value="<?= e($newStatus) ?>">
+
+                <?php if ($newStatus === 'completed'): ?>
+                  <input type="number" name="mileage" min="<?= (int) $booking['mileage'] ?>"
+                         placeholder="Odometer (km), now <?= (int) $booking['mileage'] ?>" class="mileage-input">
+                <?php endif; ?>
+
+                <button class="btn <?= $newStatus === 'cancelled' ? 'btn-danger' : '' ?>" type="submit"><?= e($buttonText) ?></button>
+              </form>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+
+        <h3>Notes</h3>
+        <form method="post">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="notes">
+          <input type="hidden" name="id" value="<?= (int) $booking['id'] ?>">
+          <textarea name="notes" rows="3" maxlength="500"><?= e($booking['notes'] ?? '') ?></textarea>
+          <button class="btn btn-small btn-ghost" type="submit">Save notes</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Payments</h2>
+        <p>
+          Total <strong><?= money($booking['total_amount']) ?></strong> ·
+          Paid <strong><?= money($paid) ?></strong> ·
+          Balance <strong class="<?= $balance > 0.005 ? 'text-danger' : 'text-ok' ?>"><?= money($balance) ?></strong>
+        </p>
+
+        <?php if ($payments): ?>
+          <table class="table">
+            <tr><th>Date</th><th>Amount</th><th>Method</th><th>Reference</th><th>By</th></tr>
+            <?php foreach ($payments as $payment): ?>
+              <tr>
+                <td><?= e(substr((string) $payment['paid_at'], 0, 16)) ?></td>
+                <td><?= money($payment['amount']) ?></td>
+                <td><?= e(PAYMENT_METHODS[$payment['method']] ?? $payment['method']) ?></td>
+                <td><?= e($payment['reference'] ?? '') ?></td>
+                <td><?= e($payment['recorded_name'] ?? '') ?></td>
+              </tr>
+            <?php endforeach; ?>
+          </table>
+        <?php else: ?>
+          <p class="muted">No payments yet.</p>
+        <?php endif; ?>
+
+        <?php if ($booking['status'] !== 'cancelled'): ?>
+          <h3>Record a payment</h3>
+          <form method="post" class="form-grid">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="payment">
+            <input type="hidden" name="id" value="<?= (int) $booking['id'] ?>">
+
+            <label>Amount
+              <input type="number" name="amount" step="0.01" min="0.01" required
+                     value="<?= $balance > 0 ? e(number_format($balance, 2, '.', '')) : '' ?>">
+            </label>
+            <label>Method<select name="method"><?= select_options(PAYMENT_METHODS, 'card', true) ?></select></label>
+            <label class="span-all">Reference<input name="reference" placeholder="Transaction / receipt no."></label>
+            <div class="actions span-all"><button class="btn" type="submit">Record payment</button></div>
+          </form>
+        <?php endif; ?>
+      </div>
+
+    </div>
+
+    <?php
+    require __DIR__ . '/../includes/footer.php';
+    exit;
+}
+
+$filters = [
+    'q'      => trim((string) ($_GET['q'] ?? '')),
+    'status' => (string) ($_GET['status'] ?? ''),
+    'office' => (string) ($_GET['office'] ?? ''),
+    'from'   => (string) ($_GET['from'] ?? ''),
+    'to'     => (string) ($_GET['to'] ?? ''),
+];
+
+$conditions = ['1=1'];
+$params     = [];
+
+if ($filters['q'] !== '') {
+    $conditions[] = '(u.name LIKE ? OR u.email LIKE ? OR c.plate_number LIKE ? OR c.make LIKE ? OR c.model LIKE ? OR CAST(b.id AS CHAR) = ?)';
+    $like = '%' . $filters['q'] . '%';
+    array_push($params, $like, $like, $like, $like, $like, $filters['q']);
+}
+if ($filters['status'] !== '') {
+    $conditions[] = 'b.status = ?';
+    $params[] = $filters['status'];
+}
+if ($filters['office'] !== '') {
+    $conditions[] = '(b.pickup_office_id = ? OR b.return_office_id = ?)';
+    array_push($params, $filters['office'], $filters['office']);
+}
+if (valid_date($filters['from'])) {
+    $conditions[] = 'b.end_date >= ?';
+    $params[] = $filters['from'];
+}
+if (valid_date($filters['to'])) {
+    $conditions[] = 'b.start_date <= ?';
+    $params[] = $filters['to'];
+}
+
+$bookings = q(
+    'SELECT b.*, u.name, c.make, c.model, c.plate_number,
+            po.city AS pickup_city, ro.city AS return_city,
+            (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.booking_id = b.id) AS paid
+     FROM bookings b
+     JOIN users u    ON u.id  = b.user_id
+     JOIN cars c     ON c.id  = b.car_id
+     JOIN offices po ON po.id = b.pickup_office_id
+     JOIN offices ro ON ro.id = b.return_office_id
+     WHERE ' . implode(' AND ', $conditions) . '
+     ORDER BY b.start_date DESC, b.id DESC',
+    $params
+)->fetchAll();
+
+$officeCities = [];
+foreach (offices() as $office) {
+    $officeCities[$office['id']] = $office['city'];
+}
+
+$pageTitle = 'Bookings';
+require __DIR__ . '/../includes/header.php';
+?>
+
+<h1>Bookings</h1>
+
+<form class="card inline-filters" method="get">
+  <input name="q" placeholder="Customer, plate, car or #" value="<?= e($filters['q']) ?>">
+  <select name="status"><option value="">Any status</option><?= select_options(BOOKING_STATUSES, $filters['status']) ?></select>
+  <select name="office"><option value="">All offices</option><?= select_options($officeCities, $filters['office'], true) ?></select>
+  <label class="inline-label">From <input type="date" name="from" value="<?= e($filters['from']) ?>"></label>
+  <label class="inline-label">To <input type="date" name="to" value="<?= e($filters['to']) ?>"></label>
+  <button class="btn" type="submit">Filter</button>
+</form>
+
+<div class="card table-wrap">
+<table class="table">
+  <thead>
+    <tr><th>#</th><th>Customer</th><th>Car</th><th>Dates</th><th>Route</th><th>Total</th><th>Paid</th><th>Status</th></tr>
+  </thead>
+  <tbody>
+  <?php foreach ($bookings as $booking): ?>
+    <?php
+      $owesMoney = $booking['paid'] + 0.005 < $booking['total_amount'] && $booking['status'] !== 'cancelled';
+      $isOneWay  = $booking['pickup_city'] !== $booking['return_city'];
+    ?>
+    <tr>
+      <td><a href="<?= e(url('admin/bookings.php?id=' . $booking['id'])) ?>"><?= (int) $booking['id'] ?></a></td>
+      <td><?= e($booking['name']) ?></td>
+      <td><?= e($booking['make'] . ' ' . $booking['model']) ?> <span class="muted small"><?= e($booking['plate_number']) ?></span></td>
+      <td class="nowrap"><?= e($booking['start_date']) ?> → <?= e($booking['end_date']) ?></td>
+      <td><?= e($booking['pickup_city']) ?><?= $isOneWay ? ' → ' . e($booking['return_city']) : '' ?></td>
+      <td><?= money($booking['total_amount']) ?></td>
+      <td class="<?= $owesMoney ? 'text-danger' : '' ?>"><?= money($booking['paid']) ?></td>
+      <td><?= status_badge($booking['status']) ?></td>
+    </tr>
+  <?php endforeach; ?>
+
+  <?php if (!$bookings): ?>
+    <tr><td colspan="8" class="muted">No bookings found.</td></tr>
+  <?php endif; ?>
+  </tbody>
+</table>
+</div>
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>
+
+==================================================
+FILE 18
+==================================================
+
+FILE NAME: payments.php
+
+FILE PATH: /admin/payments.php
+
+FILE PURPOSE:
+Payments for a chosen period and method, with totals and a CSV export. Admins can remove a payment.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/../includes/bootstrap.php';
+$staff = require_staff();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete') {
+    csrf_check();
+    require_admin();
+    q('DELETE FROM payments WHERE id = ?', [(int) ($_POST['id'] ?? 0)]);
+    flash('Payment removed.');
+    redirect('admin/payments.php');
+}
+
+$from   = (string) ($_GET['from'] ?? date('Y-m-01'));
+$to     = (string) ($_GET['to'] ?? date('Y-m-d'));
+$method = (string) ($_GET['method'] ?? '');
+
+if (!valid_date($from)) {
+    $from = date('Y-m-01');
+}
+if (!valid_date($to)) {
+    $to = date('Y-m-d');
+}
+
+$dayAfterTo = date('Y-m-d', strtotime($to . ' +1 day'));
+
+$conditions = ['p.paid_at >= ?', 'p.paid_at < ?'];
+$params     = [$from . ' 00:00:00', $dayAfterTo . ' 00:00:00'];
+
+if (isset(PAYMENT_METHODS[$method])) {
+    $conditions[] = 'p.method = ?';
+    $params[] = $method;
+}
+
+$payments = q(
+    'SELECT p.*, b.id AS booking_id, u.name AS customer, c.make, c.model, o.city, r.name AS recorded_name
+     FROM payments p
+     JOIN bookings b ON b.id = p.booking_id
+     JOIN users u    ON u.id = b.user_id
+     JOIN cars c     ON c.id = b.car_id
+     JOIN offices o  ON o.id = b.pickup_office_id
+     LEFT JOIN users r ON r.id = p.recorded_by
+     WHERE ' . implode(' AND ', $conditions) . '
+     ORDER BY p.paid_at DESC',
+    $params
+)->fetchAll();
+
+$total = 0;
+$totalByMethod = [];
+foreach ($payments as $payment) {
+    $total += $payment['amount'];
+    $key = $payment['method'];
+    if (!isset($totalByMethod[$key])) {
+        $totalByMethod[$key] = 0;
+    }
+    $totalByMethod[$key] += $payment['amount'];
+}
+
+if (($_GET['export'] ?? '') === 'csv') {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="payments_' . $from . '_' . $to . '.csv"');
+
+    $file = fopen('php://output', 'w');
+    fputcsv($file, ['Payment ID', 'Paid at', 'Booking', 'Customer', 'Car', 'Office', 'Method', 'Reference', 'Amount', 'Recorded by']);
+    foreach ($payments as $payment) {
+        fputcsv($file, [
+            $payment['id'],
+            $payment['paid_at'],
+            $payment['booking_id'],
+            $payment['customer'],
+            $payment['make'] . ' ' . $payment['model'],
+            $payment['city'],
+            $payment['method'],
+            $payment['reference'],
+            $payment['amount'],
+            $payment['recorded_name'],
+        ]);
+    }
+    exit;
+}
+
+$isAdmin = $staff['role'] === 'admin';
+$exportLink = url('admin/payments.php?' . http_build_query([
+    'from' => $from, 'to' => $to, 'method' => $method, 'export' => 'csv',
+]));
+
+$pageTitle = 'Payments';
+require __DIR__ . '/../includes/header.php';
+?>
+
+<div class="page-head">
+  <h1>Payments</h1>
+  <a class="btn btn-ghost" href="<?= e($exportLink) ?>">Export CSV</a>
+</div>
+
+<form class="card inline-filters" method="get">
+  <label class="inline-label">From <input type="date" name="from" value="<?= e($from) ?>"></label>
+  <label class="inline-label">To <input type="date" name="to" value="<?= e($to) ?>"></label>
+  <select name="method"><option value="">All methods</option><?= select_options(PAYMENT_METHODS, $method, true) ?></select>
+  <button class="btn" type="submit">Filter</button>
+</form>
+
+<div class="stats">
+  <div class="card stat">
+    <div class="stat-value"><?= money($total) ?></div>
+    <div class="muted">Collected (<?= count($payments) ?> payments)</div>
+  </div>
+  <?php foreach ($totalByMethod as $methodKey => $amount): ?>
+    <div class="card stat">
+      <div class="stat-value"><?= money($amount) ?></div>
+      <div class="muted"><?= e(PAYMENT_METHODS[$methodKey] ?? $methodKey) ?></div>
+    </div>
+  <?php endforeach; ?>
+</div>
+
+<p class="muted small">To record a new payment, open the booking from the <a href="<?= e(url('admin/bookings.php')) ?>">Bookings</a> page.</p>
+
+<div class="card table-wrap">
+<table class="table">
+  <thead>
+    <tr>
+      <th>Paid at</th><th>Booking</th><th>Customer</th><th>Car</th><th>Office</th>
+      <th>Method</th><th>Reference</th><th>Amount</th><th>By</th>
+      <?php if ($isAdmin): ?><th></th><?php endif; ?>
+    </tr>
+  </thead>
+  <tbody>
+  <?php foreach ($payments as $payment): ?>
+    <tr>
+      <td class="nowrap"><?= e(substr((string) $payment['paid_at'], 0, 16)) ?></td>
+      <td><a href="<?= e(url('admin/bookings.php?id=' . $payment['booking_id'])) ?>">#<?= (int) $payment['booking_id'] ?></a></td>
+      <td><?= e($payment['customer']) ?></td>
+      <td><?= e($payment['make'] . ' ' . $payment['model']) ?></td>
+      <td><?= e($payment['city']) ?></td>
+      <td><?= e(PAYMENT_METHODS[$payment['method']] ?? $payment['method']) ?></td>
+      <td><?= e($payment['reference'] ?? '') ?></td>
+      <td><?= money($payment['amount']) ?></td>
+      <td><?= e($payment['recorded_name'] ?? '') ?></td>
+      <?php if ($isAdmin): ?>
+        <td>
+          <form method="post" onsubmit="return confirm('Remove this payment?');">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="id" value="<?= (int) $payment['id'] ?>">
+            <button class="btn btn-small btn-danger" type="submit">Remove</button>
+          </form>
+        </td>
+      <?php endif; ?>
+    </tr>
+  <?php endforeach; ?>
+
+  <?php if (!$payments): ?>
+    <tr><td colspan="10" class="muted">No payments in this period.</td></tr>
+  <?php endif; ?>
+  </tbody>
+</table>
+</div>
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>
+
+==================================================
+FILE 19
+==================================================
+
+FILE NAME: reports.php
+
+FILE PATH: /admin/reports.php
+
+FILE PURPOSE:
+The four reports from the assignment: reservations in a period, status of all cars on a day, all reservations of one customer, and daily payments in a period.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/../includes/bootstrap.php';
+require_staff();
+
+const REPORTS = [
+    'period'   => 'Reservations in a period',
+    'cars'     => 'Car status on a day',
+    'customer' => 'Reservations of a customer',
+    'payments' => 'Daily payments',
+];
+
+$report = (string) ($_GET['report'] ?? 'period');
+if (!isset(REPORTS[$report])) {
+    $report = 'period';
+}
+
+$from = (string) ($_GET['from'] ?? date('Y-m-01'));
+$to   = (string) ($_GET['to'] ?? date('Y-m-d'));
+$day  = (string) ($_GET['day'] ?? date('Y-m-d'));
+$customerId = (int) ($_GET['customer'] ?? 0);
+
+if (!valid_date($from)) {
+    $from = date('Y-m-01');
+}
+if (!valid_date($to)) {
+    $to = date('Y-m-d');
+}
+if (!valid_date($day)) {
+    $day = date('Y-m-d');
+}
+if ($to < $from) {
+    $temp = $from;
+    $from = $to;
+    $to = $temp;
+}
+
+$rows = [];
+$customer = null;
+$customers = [];
+
+if ($report === 'period') {
+    $rows = q(
+        'SELECT b.id, b.start_date, b.end_date, b.days, b.total_amount, b.status,
+                u.name, u.email, u.phone, u.country, u.license_number,
+                c.make, c.model, c.year, c.category, c.plate_number, c.color, c.daily_rate,
+                po.city AS pickup_city, ro.city AS return_city
+         FROM bookings b
+         JOIN users u    ON u.id = b.user_id
+         JOIN cars c     ON c.id = b.car_id
+         JOIN offices po ON po.id = b.pickup_office_id
+         JOIN offices ro ON ro.id = b.return_office_id
+         WHERE b.start_date <= ? AND b.end_date >= ?
+         ORDER BY b.start_date',
+        [$to, $from]
+    )->fetchAll();
+}
+
+if ($report === 'cars') {
+    $rows = q(
+        "SELECT c.id, c.make, c.model, c.year, c.plate_number, c.category, o.city, o.country,
+                CASE
+                    WHEN c.status <> 'available' THEN c.status
+                    WHEN c.id IN (SELECT car_id FROM bookings
+                                  WHERE status IN ('confirmed', 'active', 'completed')
+                                    AND start_date <= ? AND end_date > ?) THEN 'rented'
+                    ELSE 'available'
+                END AS day_status
+         FROM cars c
+         JOIN offices o ON o.id = c.office_id
+         ORDER BY o.country, o.city, c.make, c.model",
+        [$day, $day]
+    )->fetchAll();
+}
+
+if ($report === 'customer') {
+    $customers = q("SELECT id, name, email FROM users WHERE role = 'customer' ORDER BY name")->fetchAll();
+
+    if ($customerId > 0) {
+        $customer = q('SELECT * FROM users WHERE id = ?', [$customerId])->fetch();
+    }
+    if ($customer) {
+        $rows = q(
+            'SELECT b.id, b.start_date, b.end_date, b.days, b.total_amount, b.status,
+                    c.make, c.model, c.plate_number, po.city AS pickup_city, ro.city AS return_city
+             FROM bookings b
+             JOIN cars c     ON c.id = b.car_id
+             JOIN offices po ON po.id = b.pickup_office_id
+             JOIN offices ro ON ro.id = b.return_office_id
+             WHERE b.user_id = ?
+             ORDER BY b.start_date DESC',
+            [$customerId]
+        )->fetchAll();
+    }
+}
+
+if ($report === 'payments') {
+    $dayAfterTo = date('Y-m-d', strtotime($to . ' +1 day'));
+    $rows = q(
+        'SELECT DATE(paid_at) AS pay_day, COUNT(*) AS payments, SUM(amount) AS total
+         FROM payments
+         WHERE paid_at >= ? AND paid_at < ?
+         GROUP BY DATE(paid_at)
+         ORDER BY pay_day',
+        [$from . ' 00:00:00', $dayAfterTo . ' 00:00:00']
+    )->fetchAll();
+}
+
+$grandTotal = 0;
+$statusCounts = [];
+foreach ($rows as $row) {
+    if ($report === 'payments') {
+        $grandTotal += $row['total'];
+    }
+    if ($report === 'cars') {
+        $status = $row['day_status'];
+        if (!isset($statusCounts[$status])) {
+            $statusCounts[$status] = 0;
+        }
+        $statusCounts[$status]++;
+    }
+}
+
+$pageTitle = 'Reports';
+require __DIR__ . '/../includes/header.php';
+?>
+
+<h1>Reports</h1>
+
+<div class="card inline-filters">
+  <?php foreach (REPORTS as $key => $label): ?>
+    <a class="btn <?= $key === $report ? '' : 'btn-ghost' ?>" href="<?= e(url('admin/reports.php?report=' . $key)) ?>"><?= e($label) ?></a>
+  <?php endforeach; ?>
+</div>
+
+<form class="card inline-filters" method="get">
+  <input type="hidden" name="report" value="<?= e($report) ?>">
+  <?php if ($report === 'period' || $report === 'payments'): ?>
+    <label class="inline-label">From <input type="date" name="from" value="<?= e($from) ?>"></label>
+    <label class="inline-label">To <input type="date" name="to" value="<?= e($to) ?>"></label>
+  <?php elseif ($report === 'cars'): ?>
+    <label class="inline-label">Day <input type="date" name="day" value="<?= e($day) ?>"></label>
+  <?php else: ?>
+    <select name="customer">
+      <option value="">Choose a customer</option>
+      <?php foreach ($customers as $person): ?>
+        <option value="<?= (int) $person['id'] ?>"<?= (int) $person['id'] === $customerId ? ' selected' : '' ?>><?= e($person['name'] . ' (' . $person['email'] . ')') ?></option>
+      <?php endforeach; ?>
+    </select>
+  <?php endif; ?>
+  <button class="btn" type="submit">Show</button>
+</form>
+
+<?php if ($report === 'period'): ?>
+  <h2><?= count($rows) ?> reservations from <?= e($from) ?> to <?= e($to) ?></h2>
+  <div class="card table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>#</th><th>Dates</th><th>Customer</th><th>Contact</th><th>Licence</th>
+        <th>Car</th><th>Plate</th><th>Details</th><th>Route</th><th>Total</th><th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+    <?php foreach ($rows as $row): ?>
+      <tr>
+        <td><a href="<?= e(url('admin/bookings.php?id=' . $row['id'])) ?>">#<?= (int) $row['id'] ?></a></td>
+        <td class="nowrap"><?= e($row['start_date']) ?><br><?= e($row['end_date']) ?> (<?= (int) $row['days'] ?> d)</td>
+        <td><?= e($row['name']) ?><br><span class="muted small"><?= e($row['country'] ?? '') ?></span></td>
+        <td><?= e($row['email']) ?><br><span class="muted small"><?= e($row['phone'] ?? '') ?></span></td>
+        <td><?= e($row['license_number'] ?? '') ?></td>
+        <td><?= e($row['make'] . ' ' . $row['model'] . ' ' . $row['year']) ?></td>
+        <td class="nowrap"><?= e($row['plate_number']) ?></td>
+        <td><?= e($row['category'] . ', ' . $row['color']) ?><br><span class="muted small"><?= money($row['daily_rate']) ?>/day</span></td>
+        <td><?= e($row['pickup_city'] . ' → ' . $row['return_city']) ?></td>
+        <td><?= money($row['total_amount']) ?></td>
+        <td><?= status_badge($row['status']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    <?php if (!$rows): ?>
+      <tr><td colspan="11" class="muted">No reservations in this period.</td></tr>
+    <?php endif; ?>
+    </tbody>
+  </table>
+  </div>
+<?php endif; ?>
+
+<?php if ($report === 'cars'): ?>
+  <div class="stats">
+    <?php foreach ($statusCounts as $status => $count): ?>
+      <div class="card stat">
+        <div class="stat-value"><?= (int) $count ?></div>
+        <div class="muted"><?= e(ucfirst($status)) ?></div>
+      </div>
+    <?php endforeach; ?>
+  </div>
+  <div class="card table-wrap">
+  <table class="table">
+    <thead><tr><th>Car</th><th>Plate</th><th>Category</th><th>Office</th><th>Status on <?= e($day) ?></th></tr></thead>
+    <tbody>
+    <?php foreach ($rows as $row): ?>
+      <tr>
+        <td><?= e($row['make'] . ' ' . $row['model'] . ' ' . $row['year']) ?></td>
+        <td class="nowrap"><?= e($row['plate_number']) ?></td>
+        <td><?= e($row['category']) ?></td>
+        <td><?= e($row['city'] . ', ' . $row['country']) ?></td>
+        <td><?= status_badge($row['day_status']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  </div>
+<?php endif; ?>
+
+<?php if ($report === 'customer' && $customer): ?>
+  <div class="card">
+    <h2><?= e($customer['name']) ?></h2>
+    <p>
+      <?= e($customer['email']) ?> · <?= e($customer['phone'] ?? '') ?> · <?= e($customer['country'] ?? '') ?><br>
+      <span class="muted">Licence: <?= e($customer['license_number'] ?? '—') ?> · Registered <?= e(substr((string) $customer['created_at'], 0, 10)) ?></span>
+    </p>
+  </div>
+  <div class="card table-wrap">
+  <table class="table">
+    <thead><tr><th>#</th><th>Dates</th><th>Car model</th><th>Plate</th><th>Route</th><th>Total</th><th>Status</th></tr></thead>
+    <tbody>
+    <?php foreach ($rows as $row): ?>
+      <tr>
+        <td><a href="<?= e(url('admin/bookings.php?id=' . $row['id'])) ?>">#<?= (int) $row['id'] ?></a></td>
+        <td class="nowrap"><?= e($row['start_date'] . ' → ' . $row['end_date']) ?></td>
+        <td><?= e($row['make'] . ' ' . $row['model']) ?></td>
+        <td class="nowrap"><?= e($row['plate_number']) ?></td>
+        <td><?= e($row['pickup_city'] . ' → ' . $row['return_city']) ?></td>
+        <td><?= money($row['total_amount']) ?></td>
+        <td><?= status_badge($row['status']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    <?php if (!$rows): ?>
+      <tr><td colspan="7" class="muted">This customer has no reservations.</td></tr>
+    <?php endif; ?>
+    </tbody>
+  </table>
+  </div>
+<?php endif; ?>
+
+<?php if ($report === 'payments'): ?>
+  <div class="card table-wrap">
+  <table class="table">
+    <thead><tr><th>Day</th><th>Payments</th><th>Total</th></tr></thead>
+    <tbody>
+    <?php foreach ($rows as $row): ?>
+      <tr>
+        <td><?= e($row['pay_day']) ?></td>
+        <td><?= (int) $row['payments'] ?></td>
+        <td><?= money($row['total']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    <?php if (!$rows): ?>
+      <tr><td colspan="3" class="muted">No payments in this period.</td></tr>
+    <?php else: ?>
+      <tr><td><b>Total</b></td><td></td><td><b><?= money($grandTotal) ?></b></td></tr>
+    <?php endif; ?>
+    </tbody>
+  </table>
+  </div>
+<?php endif; ?>
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>
+
+==================================================
+FILE 20
+==================================================
+
+FILE NAME: offices.php
+
+FILE PATH: /admin/offices.php
+
+FILE PURPOSE:
+Office list with car and booking counts. Admins add, edit and delete offices.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/../includes/bootstrap.php';
+$user = require_staff();
+$isAdmin = $user['role'] === 'admin';
+
+$emptyOffice = [
+    'id'      => 0,
+    'name'    => '',
+    'city'    => '',
+    'country' => '',
+    'address' => '',
+    'phone'   => '',
+    'email'   => '',
+];
+$office = $emptyOffice;
+$errors = [];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    require_admin();
+    $officeId = (int) ($_POST['id'] ?? 0);
+
+    if (($_POST['action'] ?? '') === 'delete') {
+        $carCount = q('SELECT COUNT(*) FROM cars WHERE office_id = ?', [$officeId])->fetchColumn();
+        $bookingCount = q(
+            'SELECT COUNT(*) FROM bookings WHERE pickup_office_id = ? OR return_office_id = ?',
+            [$officeId, $officeId]
+        )->fetchColumn();
+
+        if ($carCount > 0 || $bookingCount > 0) {
+            flash('This office still has cars or bookings and cannot be deleted. Move its cars first.', 'error');
+        } else {
+            q('DELETE FROM offices WHERE id = ?', [$officeId]);
+            flash('Office deleted.');
+        }
+        redirect('admin/offices.php');
+    }
+
+    $office = ['id' => $officeId];
+    foreach (['name', 'city', 'country', 'address', 'phone', 'email'] as $field) {
+        $office[$field] = trim((string) ($_POST[$field] ?? ''));
+    }
+
+    foreach (['name', 'city', 'country', 'address'] as $field) {
+        if ($office[$field] === '') {
+            $errors[] = ucfirst($field) . ' is required.';
+        }
+    }
+    if ($office['email'] !== '' && !filter_var($office['email'], FILTER_VALIDATE_EMAIL)) {
+        $errors[] = 'Email is not valid.';
+    }
+
+    if (!$errors) {
+        $phone = $office['phone'] !== '' ? $office['phone'] : null;
+        $email = $office['email'] !== '' ? $office['email'] : null;
+
+        if ($officeId) {
+            q(
+                'UPDATE offices SET name = ?, city = ?, country = ?, address = ?, phone = ?, email = ? WHERE id = ?',
+                [$office['name'], $office['city'], $office['country'], $office['address'], $phone, $email, $officeId]
+            );
+            flash('Office updated.');
+        } else {
+            q(
+                'INSERT INTO offices (name, city, country, address, phone, email) VALUES (?, ?, ?, ?, ?, ?)',
+                [$office['name'], $office['city'], $office['country'], $office['address'], $phone, $email]
+            );
+            flash('Office added.');
+        }
+        redirect('admin/offices.php');
+    }
+} elseif (isset($_GET['edit'])) {
+    $found = q('SELECT * FROM offices WHERE id = ?', [(int) $_GET['edit']])->fetch();
+    if ($found) {
+        $office = $found;
+    }
+}
+
+$officeList = q(
+    "SELECT o.*,
+            (SELECT COUNT(*) FROM cars c WHERE c.office_id = o.id AND c.status <> 'retired') AS cars,
+            (SELECT COUNT(*) FROM bookings b
+             WHERE b.pickup_office_id = o.id AND b.status IN ('pending', 'confirmed', 'active')) AS open_bookings
+     FROM offices o
+     ORDER BY o.country, o.city"
+)->fetchAll();
+
+$pageTitle = 'Offices';
+require __DIR__ . '/../includes/header.php';
+?>
+
+<h1>Offices</h1>
+
+<div class="card table-wrap">
+<table class="table">
+  <thead>
+    <tr>
+      <th>Office</th><th>Location</th><th>Contact</th><th>Cars</th><th>Open bookings</th>
+      <?php if ($isAdmin): ?><th></th><?php endif; ?>
+    </tr>
+  </thead>
+  <tbody>
+  <?php foreach ($officeList as $row): ?>
+    <tr>
+      <td><strong><?= e($row['name']) ?></strong><br><span class="muted small"><?= e($row['address']) ?></span></td>
+      <td><?= e($row['city'] . ', ' . $row['country']) ?></td>
+      <td class="small"><?= e($row['phone'] ?? '') ?><br><?= e($row['email'] ?? '') ?></td>
+      <td><a href="<?= e(url('admin/cars.php?office=' . $row['id'])) ?>"><?= (int) $row['cars'] ?></a></td>
+      <td><?= (int) $row['open_bookings'] ?></td>
+      <?php if ($isAdmin): ?>
+        <td class="nowrap">
+          <a class="btn btn-small btn-ghost" href="<?= e(url('admin/offices.php?edit=' . $row['id'])) ?>#form">Edit</a>
+          <form method="post" class="inline" onsubmit="return confirm('Delete this office?');">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
+            <button class="btn btn-small btn-danger" type="submit">Delete</button>
+          </form>
+        </td>
+      <?php endif; ?>
+    </tr>
+  <?php endforeach; ?>
+  </tbody>
+</table>
+</div>
+
+<?php if ($isAdmin): ?>
+<form id="form" class="card form-grid" method="post">
+  <h2 class="span-all"><?= $office['id'] ? 'Edit office' : 'Add an office' ?></h2>
+
+  <?php foreach ($errors as $error): ?>
+    <div class="alert alert-error span-all"><?= e($error) ?></div>
+  <?php endforeach; ?>
+
+  <?= csrf_field() ?>
+  <input type="hidden" name="id" value="<?= (int) $office['id'] ?>">
+  <label>Name<input name="name" required value="<?= e($office['name']) ?>"></label>
+  <label>City<input name="city" required value="<?= e($office['city']) ?>"></label>
+  <label>Country<input name="country" required value="<?= e($office['country']) ?>"></label>
+  <label>Phone<input name="phone" value="<?= e($office['phone']) ?>"></label>
+  <label class="span-all">Address<input name="address" required value="<?= e($office['address']) ?>"></label>
+  <label>Email<input type="email" name="email" value="<?= e($office['email']) ?>"></label>
+
+  <div class="actions span-all">
+    <button class="btn" type="submit">Save office</button>
+    <?php if ($office['id']): ?>
+      <a class="btn btn-ghost" href="<?= e(url('admin/offices.php')) ?>">Cancel</a>
+    <?php endif; ?>
+  </div>
+</form>
+<?php else: ?>
+<p class="muted">Only administrators can add or change offices.</p>
+<?php endif; ?>
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>
+
+==================================================
+FILE 21
+==================================================
+
+FILE NAME: customers.php
+
+FILE PATH: /admin/customers.php
+
+FILE PURPOSE:
+All users with their number of bookings and total paid. Admins change user roles.
+
+COMPLETE SOURCE CODE:
+
+<?php
+require __DIR__ . '/../includes/bootstrap.php';
+$me = require_staff();
+$isAdmin = $me['role'] === 'admin';
+
+$roles = [
+    'customer' => 'Customer',
+    'staff'    => 'Staff',
+    'admin'    => 'Admin',
+];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'role') {
+    csrf_check();
+    require_admin();
+
+    $userId  = (int) ($_POST['id'] ?? 0);
+    $newRole = (string) ($_POST['role'] ?? '');
+
+    if ($userId === (int) $me['id']) {
+        flash('You cannot change your own role.', 'error');
+    } elseif (isset($roles[$newRole])) {
+        q('UPDATE users SET role = ? WHERE id = ?', [$newRole, $userId]);
+        flash('Role updated.');
+    }
+    redirect('admin/customers.php');
+}
+
+$searchText = trim((string) ($_GET['q'] ?? ''));
+$roleFilter = (string) ($_GET['role'] ?? '');
+
+$conditions = ['1=1'];
+$params = [];
+
+if ($searchText !== '') {
+    $conditions[] = '(u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)';
+    $like = '%' . $searchText . '%';
+    array_push($params, $like, $like, $like);
+}
+if (isset($roles[$roleFilter])) {
+    $conditions[] = 'u.role = ?';
+    $params[] = $roleFilter;
+}
+
+$users = q(
+    'SELECT u.*,
+            (SELECT COUNT(*) FROM bookings b WHERE b.user_id = u.id) AS bookings,
+            (SELECT COALESCE(SUM(p.amount), 0)
+             FROM payments p
+             JOIN bookings b ON b.id = p.booking_id
+             WHERE b.user_id = u.id) AS spent
+     FROM users u
+     WHERE ' . implode(' AND ', $conditions) . '
+     ORDER BY u.created_at DESC, u.id DESC',
+    $params
+)->fetchAll();
+
+$pageTitle = 'Customers';
+require __DIR__ . '/../includes/header.php';
+?>
+
+<h1>Customers &amp; users</h1>
+
+<form class="card inline-filters" method="get">
+  <input name="q" placeholder="Name, email or phone" value="<?= e($searchText) ?>">
+  <select name="role"><option value="">All roles</option><?= select_options($roles, $roleFilter, true) ?></select>
+  <button class="btn" type="submit">Filter</button>
+</form>
+
+<div class="card table-wrap">
+<table class="table">
+  <thead>
+    <tr><th>Name</th><th>Contact</th><th>Licence</th><th>Bookings</th><th>Paid</th><th>Joined</th><th>Role</th></tr>
+  </thead>
+  <tbody>
+  <?php foreach ($users as $user): ?>
+    <tr>
+      <td>
+        <?= e($user['name']) ?>
+        <?php if ($user['country']): ?><br><span class="muted small"><?= e($user['country']) ?></span><?php endif; ?>
+      </td>
+      <td class="small"><a href="mailto:<?= e($user['email']) ?>"><?= e($user['email']) ?></a><br><?= e($user['phone'] ?? '') ?></td>
+      <td class="small"><?= e($user['license_number'] ?? '') ?></td>
+      <td><a href="<?= e(url('admin/bookings.php?q=' . urlencode($user['email']))) ?>"><?= (int) $user['bookings'] ?></a></td>
+      <td><?= money($user['spent']) ?></td>
+      <td class="small"><?= e(substr((string) $user['created_at'], 0, 10)) ?></td>
+      <td>
+        <?php if ($isAdmin && (int) $user['id'] !== (int) $me['id']): ?>
+          <form method="post" class="inline">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="role">
+            <input type="hidden" name="id" value="<?= (int) $user['id'] ?>">
+            <select name="role" onchange="this.form.submit()"><?= select_options($roles, $user['role'], true) ?></select>
+          </form>
+        <?php else: ?>
+          <?= e(ucfirst($user['role'])) ?>
+        <?php endif; ?>
+      </td>
+    </tr>
+  <?php endforeach; ?>
+
+  <?php if (!$users): ?>
+    <tr><td colspan="7" class="muted">No users found.</td></tr>
+  <?php endif; ?>
+  </tbody>
+</table>
+</div>
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>
+
+==================================================
+FILE 22
+==================================================
+
+FILE NAME: style.css
+
+FILE PATH: /assets/css/style.css
+
+FILE PURPOSE:
+The only stylesheet, shared by every page.
+
+COMPLETE SOURCE CODE:
+
+:root {
+  --bg: #f4f6fa; --card: #fff; --text: #1d2433; --muted: #6b7489; --line: #e3e7ef;
+  --brand: #1f5eff; --brand-dark: #1747c4; --danger: #d63b3b; --ok: #1d9a5b; --radius: 10px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+a { color: var(--brand); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1 { font-size: 1.6rem; margin: .2em 0 .6em; }
+h2 { font-size: 1.15rem; margin: 0 0 .7em; }
+h3 { font-size: 1rem; margin: 1.1em 0 .4em; }
+h1 small, h3 small { color: var(--muted); font-weight: 400; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+main.wrap { padding-top: 24px; padding-bottom: 40px; min-height: 70vh; }
+.muted { color: var(--muted); }
+.small { font-size: .85em; }
+.nowrap { white-space: nowrap; }
+.text-danger { color: var(--danger); }
+.text-ok { color: var(--ok); }
+code { background: #eef1f6; padding: 1px 6px; border-radius: 4px; font-size: .9em; }
+
+/* Top bar */
+.topbar { background: #0f1729; color: #fff; }
+.admin .topbar { background: #24133f; }
+.topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; flex-wrap: wrap; }
+.brand { color: #fff; font-weight: 700; font-size: 1.15rem; }
+.brand small { font-weight: 400; opacity: .7; margin-left: 6px; }
+.topbar nav { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.topbar nav a { color: #d7def0; }
+.topbar nav a.btn { color: #fff; }
+.topbar .who { color: #8f9bb8; font-size: .9em; }
+.footer { color: var(--muted); font-size: .85em; padding: 20px 0 30px; border-top: 1px solid var(--line); }
+
+/* Components */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-bottom: 18px; }
+.card.narrow { max-width: 460px; margin: 20px auto; }
+.card.empty { text-align: center; color: var(--muted); padding: 40px; }
+.btn { display: inline-block; background: var(--brand); color: #fff; border: 0; border-radius: 8px; padding: 9px 16px;
+       font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+.btn:hover { background: var(--brand-dark); text-decoration: none; }
+.btn-small { padding: 5px 11px; font-size: .85em; }
+.btn-block { display: block; width: 100%; margin-top: 6px; }
+.btn-ghost { background: transparent; color: var(--brand); border: 1px solid var(--line); }
+.btn-ghost:hover { background: #eef3ff; }
+.btn-danger { background: var(--danger); }
+.btn-danger:hover { background: #b22e2e; }
+label { display: block; font-size: .85em; color: var(--muted); margin-bottom: 10px; }
+input, select, textarea { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; font: inherit; color: var(--text);
+                          border: 1px solid #cfd5e1; border-radius: 7px; background: #fff; }
+input:focus, select:focus, textarea:focus { outline: 2px solid #bcd0ff; border-color: var(--brand); }
+input:disabled { background: #f1f3f7; }
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.row2 input { min-width: 0; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+form.inline { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+form.inline input, form.inline select { margin: 0; width: auto; }
+.mileage-input { width: 220px !important; }
+.alert { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; border: 1px solid; }
+.alert-success { background: #e9f8f0; border-color: #b6e5cb; color: #135c37; }
+.alert-error { background: #fdeeee; border-color: #f2c1c1; color: #8f2020; }
+.alert-info { background: #eef3ff; border-color: #c6d5fb; color: #1f3c84; }
+.badge { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: .78em; font-weight: 600; vertical-align: middle; }
+.badge-pending { background: #fff4d6; color: #8a6100; }
+.badge-confirmed { background: #e3ecff; color: #1c46b0; }
+.badge-active { background: #e2f6ff; color: #0b6b8f; }
+.badge-completed, .badge-available { background: #e3f6ea; color: #17703f; }
+.badge-cancelled, .badge-retired { background: #eeeff2; color: #666; }
+.badge-rented { background: #ede4ff; color: #5b2bb0; }
+.badge-maintenance { background: #ffe9e0; color: #a04416; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; padding: 0; }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.table th { font-size: .8em; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); background: #fafbfd; }
+.table tr:last-child td { border-bottom: 0; }
+.table tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
+.table tr.overdue td { background: #fff1f1; }
+.card > .table th:first-child, .card > .table td:first-child { padding-left: 0; }
+.table-wrap > .table th:first-child, .table-wrap > .table td:first-child { padding-left: 16px; }
+.spec-table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+.spec-table th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 10px 6px 0; width: 1%; white-space: nowrap; }
+.spec-table td { padding: 6px 18px 6px 0; }
+
+/* Search page */
+.hero { background: linear-gradient(120deg, #1f5eff, #6a3df0); color: #fff; border-radius: 14px; padding: 30px 28px; margin-bottom: 22px; }
+.hero h1 { margin: 0 0 .2em; font-size: 1.9rem; }
+.hero p { margin: 0; opacity: .9; }
+.search-layout { display: grid; grid-template-columns: 300px 1fr; gap: 22px; align-items: start; }
+.filters { position: sticky; top: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+.card.car { padding: 0; overflow: hidden; margin: 0; display: flex; flex-direction: column; }
+.car-art { height: 130px; display: flex; align-items: center; justify-content: center; font-size: 56px; background: #e8edf7; }
+.car-art.big { height: 220px; font-size: 100px; border-radius: 8px; }
+.car-body { padding: 14px 16px 16px; flex: 1; display: flex; flex-direction: column; }
+.car-body h3 { margin: 0 0 2px; font-size: 1.05rem; }
+.car-body p { margin: 0 0 8px; }
+.detail .car-body { padding: 16px 0 0; }
+.specs { list-style: none; padding: 0; margin: 4px 0 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.specs li { background: #eef1f6; border-radius: 6px; padding: 2px 8px; font-size: .8em; color: #46506a; }
+.price-row { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.price-row strong { font-size: 1.25rem; }
+.detail { display: grid; grid-template-columns: 1fr 360px; gap: 22px; align-items: start; }
+.reserve { position: sticky; top: 16px; }
+.estimate { font-weight: 600; color: var(--text); min-height: 1.5em; }
+.office h3 { margin-top: 0; }
+
+/* Admin */
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.stat { margin: 0; }
+.stat-value { font-size: 1.5rem; font-weight: 700; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.two-col > .card { min-width: 0; overflow-x: auto; }
+.inline-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.inline-filters input, .inline-filters select { width: auto; margin: 0; }
+.inline-label { display: flex; align-items: center; gap: 6px; margin: 0; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 14px; }
+.span-all { grid-column: 1 / -1; }
+.bars { display: flex; flex-direction: column; gap: 8px; }
+.bar-row { display: grid; grid-template-columns: 70px 1fr 100px; gap: 10px; align-items: center; }
+.bar-value { text-align: right; font-variant-numeric: tabular-nums; }
+.bar { display: inline-block; height: 14px; background: #eef1f6; border-radius: 7px; overflow: hidden; width: 100%; vertical-align: middle; }
+.bar > span { display: block; height: 100%; background: var(--brand); border-radius: 7px; }
+.small-bar { width: 80px; height: 8px; }
+
+@media (max-width: 900px) {
+  .search-layout, .detail, .two-col { grid-template-columns: 1fr; }
+  .filters, .reserve { position: static; }
+}
+
+==================================================
+FILE 23
+==================================================
+
+FILE NAME: Dockerfile
+
+FILE PATH: /Dockerfile
+
+FILE PURPOSE:
+Builds the PHP 8.3 + Apache image with the MySQL driver.
+
+COMPLETE SOURCE CODE:
+
+FROM php:8.3-apache
+RUN docker-php-ext-install pdo_mysql
+COPY . /var/www/html/
+
+==================================================
+FILE 24
+==================================================
+
+FILE NAME: docker-compose.yml
+
+FILE PATH: /docker-compose.yml
+
+FILE PURPOSE:
+Runs the website and a MySQL 8 database together, and loads schema.sql and seed.sql on first start.
+
+COMPLETE SOURCE CODE:
+
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: <YOUR_DB_PASSWORD>
+    volumes:
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p<YOUR_DB_PASSWORD>"]
+      interval: 5s
+      retries: 20
+
+  web:
+    build: .
+    ports:
+      - "8080:80"
+    environment:
+      DB_HOST: db
+      DB_USER: root
+      DB_PASS: <YOUR_DB_PASSWORD>
+    volumes:
+      - ./:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  dbdata:
+
+==================================================
+FILE 25
+==================================================
+
+FILE NAME: .gitignore
+
+FILE PATH: /.gitignore
+
+FILE PURPOSE:
+Files that Git should not track.
+
+COMPLETE SOURCE CODE:
+
+.DS_Store
+.idea/
+.vscode/
+*.log
+*.sqlite
+.env
+
+==================================================
+FILE 26
+==================================================
+
+FILE NAME: erd.html
+
+FILE PATH: /docs/erd.html
+
+FILE PURPOSE:
+The ER diagram (Chen notation) with the relationships table and data dictionary, as a web page.
+
+COMPLETE SOURCE CODE:
+
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoCarsSales · Entity-Relationship Diagram</title>
+<style>
+body{margin:0;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f4f6fa;color:#1d2433}
+header{background:#0f1729;color:#fff;padding:28px 40px} header h1{margin:0;font-size:26px} header p{margin:4px 0 0;color:#aab4cc}
+main{max-width:1320px;margin:0 auto;padding:24px 20px 60px}
+.card{background:#fff;border:1px solid #e3e7ef;border-radius:12px;padding:20px;margin-bottom:22px;overflow-x:auto}
+.erd{width:100%;min-width:900px;height:auto;display:block}
+h2{font-size:19px;margin:0 0 12px} h3{font-size:16px;margin:18px 0 6px;display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:3px;display:inline-block}
+table{width:100%;border-collapse:collapse;font-size:13.5px} th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #e9edf3;vertical-align:top}
+th{background:#f6f8fb;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#6b7489}
+code{font:12.5px ui-monospace,Menlo,Consolas,monospace;background:#eef1f6;padding:1px 5px;border-radius:4px}
+.legend{display:flex;flex-wrap:wrap;gap:18px;font-size:13px;color:#475569;margin-top:12px;align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.k{color:#fff;font-size:9.5px;padding:1px 5px;border-radius:3px} .pk{background:#b45309} .fk{background:#1f5eff} .uq{background:#7a3db8} .idx{background:#64748b}
+.dict p{margin:0 0 8px;color:#6b7489}
+.card:first-of-type .erd{max-width:1300px;margin:0 auto}</style></head><body>
+<header><h1>AutoCarsSales — Entity-Relationship Diagram</h1><p>MySQL database <code style="background:#25304a;color:#dbe3f5">autocarssales</code> · Chen notation · 5 entities · 7 relationships · source: database/schema.sql</p></header>
+<main>
+<div class="card"><h2>Diagram</h2><svg viewBox="0 0 1860 1200" xmlns="http://www.w3.org/2000/svg" class="erd chen" role="img" aria-label="AutoCarsSales ER diagram, Chen notation">
+<style>
+.l{stroke:#1d2433;stroke-width:1.3;fill:none}
+.e{fill:#e8efff;stroke:#1d2433;stroke-width:2}
+.et{font:700 18px system-ui,sans-serif;fill:#1d2433;text-anchor:middle;letter-spacing:.04em}
+.d{fill:#fff4e5;stroke:#1d2433;stroke-width:1.8}
+.dt{font:700 12.5px system-ui,sans-serif;fill:#1d2433;text-anchor:middle}
+.a{fill:#fff;stroke:#1d2433;stroke-width:1.2}
+.at{font:12.5px system-ui,sans-serif;fill:#1d2433;text-anchor:middle}
+.card{font:700 15px system-ui,sans-serif;fill:#c2410c;text-anchor:middle}
+</style>
+<line x1="370.8" y1="223.0" x2="118.4" y2="108.0" class="l"/><ellipse cx="90" cy="95" rx="44.0" ry="17" class="a"/><text x="90" y="99" class="at" text-decoration="underline">id</text><line x1="355.0" y1="230.1" x2="126.3" y2="169.6" class="l"/><ellipse cx="90" cy="160" rx="44.0" ry="17" class="a"/><text x="90" y="164" class="at">name</text><line x1="355.0" y1="244.5" x2="133.2" y2="228.2" class="l"/><ellipse cx="90" cy="225" rx="44.0" ry="17" class="a"/><text x="90" y="229" class="at">city</text><line x1="355.0" y1="258.8" x2="132.7" y2="285.0" class="l"/><ellipse cx="90" cy="290" rx="44.7" ry="17" class="a"/><text x="90" y="294" class="at">country</text><line x1="355.0" y1="273.2" x2="124.7" y2="344.3" class="l"/><ellipse cx="90" cy="355" rx="44.7" ry="17" class="a"/><text x="90" y="359" class="at">address</text><line x1="399.5" y1="223.0" x2="272.6" y2="110.6" class="l"/><ellipse cx="255" cy="95" rx="44.0" ry="17" class="a"/><text x="255" y="99" class="at">phone</text><line x1="398.5" y1="277.0" x2="273.1" y2="384.5" class="l"/><ellipse cx="255" cy="400" rx="44.0" ry="17" class="a"/><text x="255" y="404" class="at">email</text><line x1="430.0" y1="223.0" x2="430.0" y2="102.0" class="l"/><ellipse cx="430" cy="85" rx="57.0" ry="17" class="a"/><text x="430" y="89" class="at">created_at</text><line x1="386.3" y1="873.0" x2="113.3" y2="704.4" class="l"/><ellipse cx="90" cy="690" rx="44.0" ry="17" class="a"/><text x="90" y="694" class="at" text-decoration="underline">id</text><line x1="368.8" y1="873.0" x2="123.2" y2="764.6" class="l"/><ellipse cx="90" cy="750" rx="65.2" ry="17" class="a"/><text x="90" y="754" class="at">plate_number</text><line x1="355.0" y1="880.1" x2="126.3" y2="819.6" class="l"/><ellipse cx="90" cy="810" rx="44.0" ry="17" class="a"/><text x="90" y="814" class="at">make</text><line x1="355.0" y1="893.4" x2="132.9" y2="873.8" class="l"/><ellipse cx="90" cy="870" rx="44.0" ry="17" class="a"/><text x="90" y="874" class="at">model</text><line x1="355.0" y1="906.6" x2="132.9" y2="926.2" class="l"/><ellipse cx="90" cy="930" rx="44.0" ry="17" class="a"/><text x="90" y="934" class="at">year</text><line x1="355.0" y1="919.9" x2="128.9" y2="979.7" class="l"/><ellipse cx="90" cy="990" rx="48.8" ry="17" class="a"/><text x="90" y="994" class="at">category</text><line x1="368.8" y1="927.0" x2="123.2" y2="1035.4" class="l"/><ellipse cx="90" cy="1050" rx="65.2" ry="17" class="a"/><text x="90" y="1054" class="at">transmission</text><line x1="386.3" y1="927.0" x2="114.4" y2="1094.9" class="l"/><ellipse cx="90" cy="1110" rx="52.9" ry="17" class="a"/><text x="90" y="1114" class="at">fuel_type</text><line x1="403.8" y1="873.0" x2="270.5" y2="735.9" class="l"/><ellipse cx="255" cy="720" rx="44.0" ry="17" class="a"/><text x="255" y="724" class="at">seats</text><line x1="403.8" y1="927.0" x2="270.5" y2="1064.1" class="l"/><ellipse cx="255" cy="1080" rx="44.0" ry="17" class="a"/><text x="255" y="1084" class="at">doors</text><line x1="429.0" y1="927.0" x2="420.6" y2="1163.0" class="l"/><ellipse cx="420" cy="1180" rx="44.0" ry="17" class="a"/><text x="420" y="1184" class="at">color</text><line x1="441.9" y1="927.0" x2="532.6" y2="1133.2" class="l"/><ellipse cx="540" cy="1150" rx="44.7" ry="17" class="a"/><text x="540" y="1154" class="at">mileage</text><line x1="459.2" y1="927.0" x2="612.5" y2="1068.8" class="l"/><ellipse cx="630" cy="1085" rx="57.0" ry="17" class="a"/><text x="630" y="1089" class="at">daily_rate</text><line x1="481.8" y1="927.0" x2="633.8" y2="1006.3" class="l"/><ellipse cx="660" cy="1020" rx="44.0" ry="17" class="a"/><text x="660" y="1024" class="at">status</text><line x1="505.0" y1="918.0" x2="639.8" y2="950.4" class="l"/><ellipse cx="680" cy="960" rx="48.8" ry="17" class="a"/><ellipse cx="680" cy="960" rx="44.8" ry="13" class="a"/><text x="680" y="964" class="at">features</text><line x1="416.5" y1="927.0" x2="298.4" y2="1163.2" class="l"/><ellipse cx="290" cy="1180" rx="57.0" ry="17" class="a"/><text x="290" y="1184" class="at">created_at</text><line x1="930.0" y1="573.0" x2="930.0" y2="437.0" class="l"/><ellipse cx="930" cy="420" rx="44.0" ry="17" class="a"/><text x="930" y="424" class="at" text-decoration="underline">id</text><line x1="919.5" y1="573.0" x2="856.6" y2="411.9" class="l"/><ellipse cx="850" cy="395" rx="57.0" ry="17" class="a"/><text x="850" y="399" class="at">start_date</text><line x1="941.2" y1="573.0" x2="1008.0" y2="411.8" class="l"/><ellipse cx="1015" cy="395" rx="48.8" ry="17" class="a"/><text x="1015" y="399" class="at">end_date</text><line x1="913.9" y1="627.0" x2="799.9" y2="818.4" class="l"/><ellipse cx="790" cy="835" rx="44.0" ry="17" class="a" stroke-dasharray="5 3"/><text x="790" y="839" class="at">days</text><line x1="927.5" y1="627.0" x2="906.6" y2="848.0" class="l"/><ellipse cx="905" cy="865" rx="57.0" ry="17" class="a"/><text x="905" y="869" class="at">daily_rate</text><line x1="939.3" y1="627.0" x2="1019.2" y2="858.1" class="l"/><ellipse cx="1025" cy="875" rx="61.1" ry="17" class="a"/><text x="1025" y="879" class="at">one_way_fee</text><line x1="986.6" y1="627.0" x2="1223.7" y2="740.1" class="l"/><ellipse cx="1255" cy="755" rx="65.2" ry="17" class="a" stroke-dasharray="5 3"/><text x="1255" y="759" class="at">total_amount</text><line x1="1005.0" y1="612.5" x2="1189.6" y2="643.3" class="l"/><ellipse cx="1230" cy="650" rx="44.0" ry="17" class="a"/><text x="1230" y="654" class="at">status</text><line x1="855.0" y1="600.0" x2="724.0" y2="600.0" class="l"/><ellipse cx="680" cy="600" rx="44.0" ry="17" class="a"/><text x="680" y="604" class="at">notes</text><line x1="1005.0" y1="578.4" x2="1149.0" y2="536.8" class="l"/><ellipse cx="1190" cy="525" rx="57.0" ry="17" class="a"/><text x="1190" y="529" class="at">created_at</text><line x1="1489.2" y1="223.0" x2="1741.6" y2="108.0" class="l"/><ellipse cx="1770" cy="95" rx="44.0" ry="17" class="a"/><text x="1770" y="99" class="at" text-decoration="underline">id</text><line x1="1505.0" y1="230.1" x2="1733.7" y2="169.6" class="l"/><ellipse cx="1770" cy="160" rx="44.0" ry="17" class="a"/><text x="1770" y="164" class="at">name</text><line x1="1505.0" y1="244.5" x2="1726.8" y2="228.2" class="l"/><ellipse cx="1770" cy="225" rx="44.0" ry="17" class="a"/><text x="1770" y="229" class="at">email</text><line x1="1505.0" y1="258.8" x2="1707.5" y2="282.6" class="l"/><ellipse cx="1770" cy="290" rx="69.3" ry="17" class="a"/><text x="1770" y="294" class="at">password_hash</text><line x1="1505.0" y1="273.2" x2="1735.6" y2="344.4" class="l"/><ellipse cx="1770" cy="355" rx="44.0" ry="17" class="a"/><text x="1770" y="359" class="at">phone</text><line x1="1460.5" y1="223.0" x2="1587.4" y2="110.6" class="l"/><ellipse cx="1605" cy="95" rx="44.7" ry="17" class="a"/><text x="1605" y="99" class="at">country</text><line x1="1461.5" y1="277.0" x2="1585.9" y2="383.6" class="l"/><ellipse cx="1605" cy="400" rx="73.4" ry="17" class="a"/><text x="1605" y="404" class="at">license_number</text><line x1="1430.0" y1="223.0" x2="1430.0" y2="102.0" class="l"/><ellipse cx="1430" cy="85" rx="44.0" ry="17" class="a"/><text x="1430" y="89" class="at">role</text><line x1="1397.2" y1="223.0" x2="1279.4" y2="126.0" class="l"/><ellipse cx="1260" cy="110" rx="57.0" ry="17" class="a"/><text x="1260" y="114" class="at">created_at</text><line x1="1505.0" y1="877.9" x2="1735.0" y2="810.3" class="l"/><ellipse cx="1770" cy="800" rx="44.0" ry="17" class="a"/><text x="1770" y="804" class="at" text-decoration="underline">id</text><line x1="1505.0" y1="892.3" x2="1727.5" y2="869.4" class="l"/><ellipse cx="1770" cy="865" rx="44.0" ry="17" class="a"/><text x="1770" y="869" class="at">amount</text><line x1="1505.0" y1="906.6" x2="1727.1" y2="926.2" class="l"/><ellipse cx="1770" cy="930" rx="44.0" ry="17" class="a"/><text x="1770" y="934" class="at">method</text><line x1="1505.0" y1="921.0" x2="1730.1" y2="983.8" class="l"/><ellipse cx="1770" cy="995" rx="52.9" ry="17" class="a"/><text x="1770" y="999" class="at">reference</text><line x1="1456.2" y1="927.0" x2="1589.5" y2="1064.1" class="l"/><ellipse cx="1605" cy="1080" rx="44.7" ry="17" class="a"/><text x="1605" y="1084" class="at">paid_at</text><line x1="430.0" y1="277.0" x2="430.0" y2="543.0" class="l"/><text x="417.0" y="415.0" class="card">1</text><line x1="432.6" y1="873.0" x2="432.6" y2="607.0" class="l"/><line x1="427.4" y1="873.0" x2="427.4" y2="607.0" class="l"/><text x="443.0" y="745.0" class="card">N</text><polygon points="430,543.0 494.0,575 430,607.0 366.0,575" class="d"/><text x="430" y="579.5" class="dt">HOUSES</text><line x1="505.0" y1="273.1" x2="650.4" y2="317.8" class="l"/><text x="573.9" y="312.9" class="card">1</text><line x1="907.9" y1="571.3" x2="711.6" y2="350.4" class="l"/><line x1="904.1" y1="574.7" x2="707.7" y2="353.9" class="l"/><text x="817.6" y="458.9" class="card">N</text><polygon points="690,298.0 754.0,330 690,362.0 626.0,330" class="d"/><text x="690" y="334.5" class="dt">PICKUP_AT</text><line x1="457.7" y1="277.0" x2="618.3" y2="433.8" class="l"/><text x="528.9" y="369.7" class="card">1</text><line x1="877.2" y1="570.7" x2="673.2" y2="468.7" class="l"/><line x1="874.8" y1="575.3" x2="670.8" y2="473.3" class="l"/><text x="779.8" y="515.4" class="card">N</text><polygon points="640,423.0 704.0,455 640,487.0 576.0,455" class="d"/><text x="640" y="459.5" class="dt">RETURN_TO</text><line x1="497.5" y1="873.0" x2="644.4" y2="814.2" class="l"/><text x="575.8" y="860.7" class="card">1</text><line x1="894.6" y1="625.0" x2="703.0" y2="778.3" class="l"/><line x1="897.9" y1="629.0" x2="706.2" y2="782.3" class="l"/><text x="792.3" y="698.5" class="card">N</text><polygon points="680,768.0 744.0,800 680,832.0 616.0,800" class="d"/><text x="680" y="804.5" class="dt">RENTED_IN</text><line x1="1355.0" y1="274.0" x2="1219.0" y2="317.5" class="l"/><text x="1283.1" y="288.4" class="card">1</text><line x1="956.9" y1="574.8" x2="1161.7" y2="353.6" class="l"/><line x1="953.1" y1="571.2" x2="1157.8" y2="350.1" class="l"/><text x="1066.9" y="476.3" class="card">N</text><polygon points="1180,298.0 1244.0,330 1180,362.0 1116.0,330" class="d"/><text x="1180" y="334.5" class="dt">MAKES</text><line x1="957.0" y1="627.0" x2="1168.7" y2="838.7" class="l"/><text x="1053.6" y="747.0" class="card">1</text><line x1="1355.4" y1="884.9" x2="1238.4" y2="865.4" class="l"/><line x1="1354.6" y1="890.1" x2="1237.6" y2="870.6" class="l"/><text x="1298.6" y="869.9" class="card">N</text><polygon points="1190,828.0 1254.0,860 1190,892.0 1126.0,860" class="d"/><text x="1190" y="864.5" class="dt">PAID_BY</text><line x1="1430.0" y1="277.0" x2="1430.0" y2="543.0" class="l"/><text x="1417.0" y="415.0" class="card">1</text><line x1="1432.6" y1="873.0" x2="1432.6" y2="607.0" class="l"/><line x1="1427.4" y1="873.0" x2="1427.4" y2="607.0" class="l"/><text x="1443.0" y="745.0" class="card">N</text><polygon points="1430,543.0 1494.0,575 1430,607.0 1366.0,575" class="d"/><text x="1430" y="579.5" class="dt">RECORDS</text><rect x="355.0" y="223.0" width="150" height="54" class="e"/><text x="430" y="256" class="et">OFFICE</text><rect x="355.0" y="873.0" width="150" height="54" class="e"/><text x="430" y="906" class="et">CAR</text><rect x="855.0" y="573.0" width="150" height="54" class="e"/><text x="930" y="606" class="et">BOOKING</text><rect x="1355.0" y="223.0" width="150" height="54" class="e"/><text x="1430" y="256" class="et">USER</text><rect x="1355.0" y="873.0" width="150" height="54" class="e"/><text x="1430" y="906" class="et">PAYMENT</text>
+</svg></div>
+<div class="card"><h2>Relationships</h2><table><thead><tr><th>Relationship</th><th>Cardinality</th><th>Foreign key</th><th>Meaning</th></tr></thead><tbody><tr><td><b>offices</b> → <b>cars</b></td><td>1 : N</td><td><code>cars.office_id</code></td><td>An office houses many cars; a car is based at one office. It moves to the return office when a rental completes.</td></tr><tr><td><b>offices</b> → <b>bookings</b></td><td>1 : N (×2)</td><td><code>bookings.pickup_office_id, bookings.return_office_id</code></td><td>Each booking has one pickup office and one return office.</td></tr><tr><td><b>users</b> → <b>bookings</b></td><td>1 : N</td><td><code>bookings.user_id</code></td><td>A customer makes many bookings.</td></tr><tr><td><b>cars</b> → <b>bookings</b></td><td>1 : N</td><td><code>bookings.car_id</code></td><td>A car is rented many times, never twice for overlapping dates.</td></tr><tr><td><b>bookings</b> → <b>payments</b></td><td>1 : N</td><td><code>payments.booking_id</code></td><td>A booking is paid in one or more payments. ON DELETE CASCADE.</td></tr><tr><td><b>users</b> → <b>payments</b></td><td>1 : N</td><td><code>payments.recorded_by</code></td><td>The staff member who recorded each payment.</td></tr></tbody></table></div>
+<div class="card"><h2>Data dictionary</h2><div class="dict"><h3><span class="dot" style="background:#0e7c86"></span>offices</h3><p>Rental locations worldwide. Each car is based at one office.</p><table><thead><tr><th>Column</th><th>Type</th><th>Key</th><th>Description</th></tr></thead><tbody><tr><td><code>id</code></td><td>INT UNSIGNED</td><td>PK</td><td>Office identifier</td></tr><tr><td><code>name</code></td><td>VARCHAR(120)</td><td></td><td>Branch name, e.g. &quot;Heathrow Airport&quot;</td></tr><tr><td><code>city</code></td><td>VARCHAR(80)</td><td></td><td>City</td></tr><tr><td><code>country</code></td><td>VARCHAR(80)</td><td>IDX</td><td>Country (indexed for search by country)</td></tr><tr><td><code>address</code></td><td>VARCHAR(255)</td><td></td><td>Street address</td></tr><tr><td><code>phone</code></td><td>VARCHAR(40)</td><td></td><td>Contact phone (optional)</td></tr><tr><td><code>email</code></td><td>VARCHAR(120)</td><td></td><td>Contact email (optional)</td></tr><tr><td><code>created_at</code></td><td>TIMESTAMP</td><td></td><td>When the record was created</td></tr></tbody></table></div><div class="dict"><h3><span class="dot" style="background:#7a3db8"></span>users</h3><p>Everyone who signs in: customers, desk staff and administrators.</p><table><thead><tr><th>Column</th><th>Type</th><th>Key</th><th>Description</th></tr></thead><tbody><tr><td><code>id</code></td><td>INT UNSIGNED</td><td>PK</td><td>User identifier</td></tr><tr><td><code>name</code></td><td>VARCHAR(120)</td><td></td><td>Full name</td></tr><tr><td><code>email</code></td><td>VARCHAR(160)</td><td>UQ</td><td>Login email, unique</td></tr><tr><td><code>password_hash</code></td><td>VARCHAR(255)</td><td></td><td>bcrypt hash from password_hash()</td></tr><tr><td><code>phone</code></td><td>VARCHAR(40)</td><td></td><td>Phone (optional)</td></tr><tr><td><code>country</code></td><td>VARCHAR(80)</td><td></td><td>Country of residence (optional)</td></tr><tr><td><code>license_number</code></td><td>VARCHAR(60)</td><td></td><td>Driving licence number (optional)</td></tr><tr><td><code>role</code></td><td>ENUM</td><td></td><td>&#x27;customer&#x27;, &#x27;staff&#x27; or &#x27;admin&#x27;</td></tr><tr><td><code>created_at</code></td><td>TIMESTAMP</td><td></td><td>Registration time</td></tr></tbody></table></div><div class="dict"><h3><span class="dot" style="background:#1f5eff"></span>cars</h3><p>The rental fleet. Every searchable specification is a column.</p><table><thead><tr><th>Column</th><th>Type</th><th>Key</th><th>Description</th></tr></thead><tbody><tr><td><code>id</code></td><td>INT UNSIGNED</td><td>PK</td><td>Car identifier</td></tr><tr><td><code>office_id</code></td><td>INT UNSIGNED</td><td>FK</td><td>Office where the car is currently based → offices.id</td></tr><tr><td><code>make</code></td><td>VARCHAR(60)</td><td></td><td>Manufacturer</td></tr><tr><td><code>model</code></td><td>VARCHAR(60)</td><td></td><td>Model</td></tr><tr><td><code>year</code></td><td>SMALLINT</td><td></td><td>Model year</td></tr><tr><td><code>category</code></td><td>ENUM</td><td></td><td>Economy, Compact, Sedan, SUV, Luxury, Sports, Van, Electric</td></tr><tr><td><code>transmission</code></td><td>ENUM</td><td></td><td>Automatic or Manual</td></tr><tr><td><code>fuel_type</code></td><td>ENUM</td><td></td><td>Petrol, Diesel, Hybrid or Electric</td></tr><tr><td><code>seats</code></td><td>TINYINT</td><td></td><td>Number of seats</td></tr><tr><td><code>doors</code></td><td>TINYINT</td><td></td><td>Number of doors</td></tr><tr><td><code>color</code></td><td>VARCHAR(40)</td><td></td><td>Colour</td></tr><tr><td><code>mileage</code></td><td>INT UNSIGNED</td><td></td><td>Odometer in km, updated on return</td></tr><tr><td><code>plate_number</code></td><td>VARCHAR(20)</td><td>UQ</td><td>Registration plate, unique</td></tr><tr><td><code>daily_rate</code></td><td>DECIMAL(10,2)</td><td></td><td>Price per day</td></tr><tr><td><code>status</code></td><td>ENUM</td><td></td><td>&#x27;available&#x27;, &#x27;maintenance&#x27; or &#x27;retired&#x27;</td></tr><tr><td><code>features</code></td><td>VARCHAR(500)</td><td></td><td>Comma-separated features</td></tr><tr><td><code>created_at</code></td><td>TIMESTAMP</td><td></td><td>When the car was added</td></tr></tbody></table></div><div class="dict"><h3><span class="dot" style="background:#c2410c"></span>bookings</h3><p>Reservations. Prices are copied at booking time so later rate changes do not alter past bookings.</p><table><thead><tr><th>Column</th><th>Type</th><th>Key</th><th>Description</th></tr></thead><tbody><tr><td><code>id</code></td><td>INT UNSIGNED</td><td>PK</td><td>Booking number</td></tr><tr><td><code>user_id</code></td><td>INT UNSIGNED</td><td>FK</td><td>Customer → users.id</td></tr><tr><td><code>car_id</code></td><td>INT UNSIGNED</td><td>FK</td><td>Car rented → cars.id</td></tr><tr><td><code>pickup_office_id</code></td><td>INT UNSIGNED</td><td>FK</td><td>Pickup office (the car&#x27;s office at booking time) → offices.id</td></tr><tr><td><code>return_office_id</code></td><td>INT UNSIGNED</td><td>FK</td><td>Return office, may differ → offices.id</td></tr><tr><td><code>start_date</code></td><td>DATE</td><td></td><td>Pickup date</td></tr><tr><td><code>end_date</code></td><td>DATE</td><td></td><td>Return date (exclusive: a car returned on this day can be picked up again the same day)</td></tr><tr><td><code>days</code></td><td>INT UNSIGNED</td><td></td><td>end_date − start_date, 1 to 90</td></tr><tr><td><code>daily_rate</code></td><td>DECIMAL(10,2)</td><td></td><td>Rate at booking time</td></tr><tr><td><code>one_way_fee</code></td><td>DECIMAL(10,2)</td><td></td><td>ONE_WAY_FEE when offices differ, else 0</td></tr><tr><td><code>total_amount</code></td><td>DECIMAL(10,2)</td><td></td><td>days × daily_rate + one_way_fee</td></tr><tr><td><code>status</code></td><td>ENUM</td><td></td><td>pending, confirmed, active, completed, cancelled</td></tr><tr><td><code>notes</code></td><td>VARCHAR(500)</td><td></td><td>Customer or staff notes</td></tr><tr><td><code>created_at</code></td><td>TIMESTAMP</td><td></td><td>When the reservation was made</td></tr></tbody></table></div><div class="dict"><h3><span class="dot" style="background:#15803d"></span>payments</h3><p>Money received against a booking. A booking can be paid in several parts.</p><table><thead><tr><th>Column</th><th>Type</th><th>Key</th><th>Description</th></tr></thead><tbody><tr><td><code>id</code></td><td>INT UNSIGNED</td><td>PK</td><td>Payment identifier</td></tr><tr><td><code>booking_id</code></td><td>INT UNSIGNED</td><td>FK</td><td>Booking paid → bookings.id (deleted with the booking)</td></tr><tr><td><code>amount</code></td><td>DECIMAL(10,2)</td><td></td><td>Amount received</td></tr><tr><td><code>method</code></td><td>ENUM</td><td></td><td>&#x27;card&#x27;, &#x27;cash&#x27; or &#x27;bank_transfer&#x27;</td></tr><tr><td><code>reference</code></td><td>VARCHAR(80)</td><td></td><td>Transaction or receipt number</td></tr><tr><td><code>paid_at</code></td><td>DATETIME</td><td>IDX</td><td>When it was received (indexed for reports)</td></tr><tr><td><code>recorded_by</code></td><td>INT UNSIGNED</td><td>FK</td><td>Staff user who recorded it → users.id</td></tr></tbody></table></div></div>
+</main></body></html>
+
+==================================================
+OTHER FILES (NOT SOURCE CODE)
+==================================================
+
+/README.md
+    Project overview, how to run it and the demo accounts.
+/CHANGELOG.md
+    What changed in the simplification and how it was tested.
+/notes.txt
+    A short note from the project owner.
+/docs/AutoCarsSales-Technical-Report.pdf
+    The technical report (binary PDF, not included).
+/docs/AutoCarsSales-ERD.pdf
+    The ER diagram as a PDF (binary, not included).
+/CarRental_COMPLETE_SOURCE_CODE.txt
+    This document.
+
+There are no image files. Car pictures are emoji icons chosen by category in includes/bootstrap.php (car_icon).
+
+==================================================
+FINAL SUMMARY
+==================================================
+
+1. Total relevant source files: 26
+2. PHP files: 19
+3. SQL files: 2
+4. CSS files: 1
+5. JavaScript files: 0. The only JavaScript is a short inline script in car.php (live price estimate) and confirm() prompts on delete and cancel buttons.
+
+6. Merged files:
+   None. Each page is one PHP file and the shared code is already in includes/. Merging pages would make them longer, not simpler.
+
+7. Removed files and code:
+   - docs/AutoCarsSales-Documentation.pdf: replaced by docs/AutoCarsSales-Technical-Report.pdf.
+   - The old reports (revenue by month and office, fleet utilisation, bookings by status, top cars, outstanding balances):
+     not required by the assignment. The required reports replace them in admin/reports.php.
+   - Eight unused .cat-* CSS classes in assets/css/style.css: not used by any page.
+
+8. Remaining features:
+   Customer site:
+   - Register, sign in and sign out
+   - Search cars by any specification (make, category, transmission, fuel, seats, doors, year, price, colour, mileage), country, office and dates
+   - View a car with its booked dates and a live price estimate
+   - Reserve a car at any office, with a one-way fee when returning to a different office
+   - View own bookings and cancel before pickup
+   - View all offices
+   Admin desk (staff and admin):
+   - Dashboard with key numbers, upcoming pickups and returns
+   - Register, edit, delete or retire cars, and update car status (available, maintenance, retired)
+   - Booking workflow: confirm, pick up (active), return (completed, car moves to the return office, mileage updated), cancel
+   - Record payments (in parts if needed), list payments by period and method, export CSV
+   - Reports: reservations in a period, car status on a day, reservations of a customer, daily payments
+   - Manage offices and user roles (admin only)
+
+9. Features that need manual testing:
+   - Clicking through every screen in a browser on your own XAMPP or Docker setup
+   - Oracle MySQL 8 itself (automatic tests ran on SQLite and on MariaDB 10.11, which use the same SQL for this project)
+
+10. Architecture:
+   A plain PHP and MySQL website with no framework. Each screen is one PHP file. At the top, the file loads
+   includes/bootstrap.php, checks who is signed in, handles a submitted form if there is one (always
+   with a CSRF check and prepared statements), then runs its SELECT queries. At the bottom, it prints
+   the HTML between includes/header.php and includes/footer.php. The database has five tables: offices,
+   users, cars, bookings and payments. bookings is the centre: it has foreign keys to users, cars and
+   offices (twice: pickup and return), and payments has a foreign key to bookings. Passwords are stored as
+   bcrypt hashes, all output is escaped, and admin pages check the user's role on their first line.
+
+Credentials: the database password in docker-compose.yml is replaced with <YOUR_DB_PASSWORD> in this document.
+config.php has no password (the default is empty). seed.sql contains bcrypt hashes of the public demo passwords
+listed in README.md, not real credentials.

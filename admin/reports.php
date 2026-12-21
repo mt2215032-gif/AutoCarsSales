@@ -2,14 +2,31 @@
 require __DIR__ . '/../includes/bootstrap.php';
 require_staff();
 
-$from = (string) ($_GET['from'] ?? date('Y-01-01'));
+const REPORTS = [
+    'period'   => 'Reservations in a period',
+    'cars'     => 'Car status on a day',
+    'customer' => 'Reservations of a customer',
+    'payments' => 'Daily payments',
+];
+
+$report = (string) ($_GET['report'] ?? 'period');
+if (!isset(REPORTS[$report])) {
+    $report = 'period';
+}
+
+$from = (string) ($_GET['from'] ?? date('Y-m-01'));
 $to   = (string) ($_GET['to'] ?? date('Y-m-d'));
+$day  = (string) ($_GET['day'] ?? date('Y-m-d'));
+$customerId = (int) ($_GET['customer'] ?? 0);
 
 if (!valid_date($from)) {
-    $from = date('Y-01-01');
+    $from = date('Y-m-01');
 }
 if (!valid_date($to)) {
     $to = date('Y-m-d');
+}
+if (!valid_date($day)) {
+    $day = date('Y-m-d');
 }
 if ($to < $from) {
     $temp = $from;
@@ -17,126 +34,89 @@ if ($to < $from) {
     $to = $temp;
 }
 
-$dayAfterTo = date('Y-m-d', strtotime($to . ' +1 day'));
-$periodDays = rental_days($from, $dayAfterTo);
-$paymentRange = [$from . ' 00:00:00', $dayAfterTo . ' 00:00:00'];
+$rows = [];
+$customer = null;
+$customers = [];
 
-$revenueByOffice = q(
-    'SELECT o.city, o.country, COUNT(DISTINCT b.id) AS bookings, SUM(p.amount) AS revenue
-     FROM payments p
-     JOIN bookings b ON b.id = p.booking_id
-     JOIN offices o  ON o.id = b.pickup_office_id
-     WHERE p.paid_at >= ? AND p.paid_at < ?
-     GROUP BY o.id, o.city, o.country
-     ORDER BY revenue DESC',
-    $paymentRange
-)->fetchAll();
-
-$officeBookingsTotal = 0;
-$officeRevenueTotal = 0;
-foreach ($revenueByOffice as $row) {
-    $officeBookingsTotal += $row['bookings'];
-    $officeRevenueTotal += $row['revenue'];
+if ($report === 'period') {
+    $rows = q(
+        'SELECT b.id, b.start_date, b.end_date, b.days, b.total_amount, b.status,
+                u.name, u.email, u.phone, u.country, u.license_number,
+                c.make, c.model, c.year, c.category, c.plate_number, c.color, c.daily_rate,
+                po.city AS pickup_city, ro.city AS return_city
+         FROM bookings b
+         JOIN users u    ON u.id = b.user_id
+         JOIN cars c     ON c.id = b.car_id
+         JOIN offices po ON po.id = b.pickup_office_id
+         JOIN offices ro ON ro.id = b.return_office_id
+         WHERE b.start_date <= ? AND b.end_date >= ?
+         ORDER BY b.start_date',
+        [$to, $from]
+    )->fetchAll();
 }
 
-$revenueByMonth = q(
-    'SELECT SUBSTR(CAST(p.paid_at AS CHAR), 1, 7) AS month, SUM(p.amount) AS revenue
-     FROM payments p
-     WHERE p.paid_at >= ? AND p.paid_at < ?
-     GROUP BY month
-     ORDER BY month',
-    $paymentRange
-)->fetchAll();
+if ($report === 'cars') {
+    $rows = q(
+        "SELECT c.id, c.make, c.model, c.year, c.plate_number, c.category, o.city, o.country,
+                CASE
+                    WHEN c.status <> 'available' THEN c.status
+                    WHEN c.id IN (SELECT car_id FROM bookings
+                                  WHERE status IN ('confirmed', 'active', 'completed')
+                                    AND start_date <= ? AND end_date > ?) THEN 'rented'
+                    ELSE 'available'
+                END AS day_status
+         FROM cars c
+         JOIN offices o ON o.id = c.office_id
+         ORDER BY o.country, o.city, c.make, c.model",
+        [$day, $day]
+    )->fetchAll();
+}
 
-$biggestMonth = 1;
-foreach ($revenueByMonth as $row) {
-    if ($row['revenue'] > $biggestMonth) {
-        $biggestMonth = (float) $row['revenue'];
+if ($report === 'customer') {
+    $customers = q("SELECT id, name, email FROM users WHERE role = 'customer' ORDER BY name")->fetchAll();
+
+    if ($customerId > 0) {
+        $customer = q('SELECT * FROM users WHERE id = ?', [$customerId])->fetch();
+    }
+    if ($customer) {
+        $rows = q(
+            'SELECT b.id, b.start_date, b.end_date, b.days, b.total_amount, b.status,
+                    c.make, c.model, c.plate_number, po.city AS pickup_city, ro.city AS return_city
+             FROM bookings b
+             JOIN cars c     ON c.id = b.car_id
+             JOIN offices po ON po.id = b.pickup_office_id
+             JOIN offices ro ON ro.id = b.return_office_id
+             WHERE b.user_id = ?
+             ORDER BY b.start_date DESC',
+            [$customerId]
+        )->fetchAll();
     }
 }
 
-$bookingsByStatus = q(
-    'SELECT status, COUNT(*) AS bookings, SUM(total_amount) AS value
-     FROM bookings
-     WHERE start_date >= ? AND start_date <= ?
-     GROUP BY status',
-    [$from, $to]
-)->fetchAll();
+if ($report === 'payments') {
+    $dayAfterTo = date('Y-m-d', strtotime($to . ' +1 day'));
+    $rows = q(
+        'SELECT DATE(paid_at) AS pay_day, COUNT(*) AS payments, SUM(amount) AS total
+         FROM payments
+         WHERE paid_at >= ? AND paid_at < ?
+         GROUP BY DATE(paid_at)
+         ORDER BY pay_day',
+        [$from . ' 00:00:00', $dayAfterTo . ' 00:00:00']
+    )->fetchAll();
+}
 
-$carsPerCategory = [];
-$rows = q("SELECT category, COUNT(*) AS cars FROM cars WHERE status <> 'retired' GROUP BY category")->fetchAll();
+$grandTotal = 0;
+$statusCounts = [];
 foreach ($rows as $row) {
-    $carsPerCategory[$row['category']] = (int) $row['cars'];
-}
-
-$rentals = q(
-    "SELECT c.category, b.start_date, b.end_date
-     FROM bookings b
-     JOIN cars c ON c.id = b.car_id
-     WHERE b.status IN ('confirmed', 'active', 'completed')
-       AND b.start_date < ? AND b.end_date > ?",
-    [$dayAfterTo, $from]
-)->fetchAll();
-
-$rentedDaysPerCategory = [];
-foreach ($rentals as $rental) {
-    $start = max($rental['start_date'], $from);
-    $end   = min($rental['end_date'], $dayAfterTo);
-    $days  = max(0, rental_days($start, $end));
-
-    $category = $rental['category'];
-    if (!isset($rentedDaysPerCategory[$category])) {
-        $rentedDaysPerCategory[$category] = 0;
+    if ($report === 'payments') {
+        $grandTotal += $row['total'];
     }
-    $rentedDaysPerCategory[$category] += $days;
-}
-
-$utilisation = [];
-foreach (CATEGORIES as $category) {
-    if (empty($carsPerCategory[$category])) {
-        continue;
-    }
-    $cars = $carsPerCategory[$category];
-    $rentedDays = $rentedDaysPerCategory[$category] ?? 0;
-    $percent = $periodDays > 0 ? $rentedDays / ($cars * $periodDays) * 100 : 0;
-
-    $utilisation[] = [
-        'category'    => $category,
-        'cars'        => $cars,
-        'rented_days' => $rentedDays,
-        'percent'     => $percent,
-    ];
-}
-
-$topCars = q(
-    "SELECT c.make, c.model, c.plate_number, o.city,
-            COUNT(b.id) AS bookings, SUM(b.days) AS days, SUM(b.total_amount) AS value
-     FROM bookings b
-     JOIN cars c    ON c.id = b.car_id
-     JOIN offices o ON o.id = c.office_id
-     WHERE b.status IN ('confirmed', 'active', 'completed')
-       AND b.start_date >= ? AND b.start_date <= ?
-     GROUP BY c.id, c.make, c.model, c.plate_number, o.city
-     ORDER BY value DESC
-     LIMIT 10",
-    [$from, $to]
-)->fetchAll();
-
-$unpaidBookings = q(
-    "SELECT b.id, u.name, b.total_amount, b.end_date, b.status,
-            (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.booking_id = b.id) AS paid
-     FROM bookings b
-     JOIN users u ON u.id = b.user_id
-     WHERE b.status IN ('confirmed', 'active', 'completed')
-     ORDER BY b.end_date"
-)->fetchAll();
-
-$outstanding = [];
-foreach ($unpaidBookings as $booking) {
-    $balance = $booking['total_amount'] - $booking['paid'];
-    if ($balance > 0.005) {
-        $booking['balance'] = $balance;
-        $outstanding[] = $booking;
+    if ($report === 'cars') {
+        $status = $row['day_status'];
+        if (!isset($statusCounts[$status])) {
+            $statusCounts[$status] = 0;
+        }
+        $statusCounts[$status]++;
     }
 }
 
@@ -146,126 +126,142 @@ require __DIR__ . '/../includes/header.php';
 
 <h1>Reports</h1>
 
+<div class="card inline-filters">
+  <?php foreach (REPORTS as $key => $label): ?>
+    <a class="btn <?= $key === $report ? '' : 'btn-ghost' ?>" href="<?= e(url('admin/reports.php?report=' . $key)) ?>"><?= e($label) ?></a>
+  <?php endforeach; ?>
+</div>
+
 <form class="card inline-filters" method="get">
-  <label class="inline-label">From <input type="date" name="from" value="<?= e($from) ?>"></label>
-  <label class="inline-label">To <input type="date" name="to" value="<?= e($to) ?>"></label>
-  <button class="btn" type="submit">Update</button>
-  <span class="muted small"><?= $periodDays ?> days</span>
+  <input type="hidden" name="report" value="<?= e($report) ?>">
+  <?php if ($report === 'period' || $report === 'payments'): ?>
+    <label class="inline-label">From <input type="date" name="from" value="<?= e($from) ?>"></label>
+    <label class="inline-label">To <input type="date" name="to" value="<?= e($to) ?>"></label>
+  <?php elseif ($report === 'cars'): ?>
+    <label class="inline-label">Day <input type="date" name="day" value="<?= e($day) ?>"></label>
+  <?php else: ?>
+    <select name="customer">
+      <option value="">Choose a customer</option>
+      <?php foreach ($customers as $person): ?>
+        <option value="<?= (int) $person['id'] ?>"<?= (int) $person['id'] === $customerId ? ' selected' : '' ?>><?= e($person['name'] . ' (' . $person['email'] . ')') ?></option>
+      <?php endforeach; ?>
+    </select>
+  <?php endif; ?>
+  <button class="btn" type="submit">Show</button>
 </form>
 
-<div class="two-col">
-  <div class="card">
-    <h2>Revenue by month</h2>
-    <?php if (!$revenueByMonth): ?>
-      <p class="muted">No payments in this period.</p>
-    <?php endif; ?>
-    <div class="bars">
-      <?php foreach ($revenueByMonth as $row): ?>
-        <?php $barWidth = round($row['revenue'] / $biggestMonth * 100, 1); ?>
-        <div class="bar-row">
-          <span class="bar-label"><?= e($row['month']) ?></span>
-          <span class="bar"><span style="width: <?= $barWidth ?>%"></span></span>
-          <span class="bar-value"><?= money($row['revenue']) ?></span>
-        </div>
-      <?php endforeach; ?>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>Revenue by office</h2>
-    <table class="table">
-      <tr><th>Office</th><th>Bookings paid</th><th>Revenue</th></tr>
-      <?php foreach ($revenueByOffice as $row): ?>
-        <tr>
-          <td><?= e($row['city'] . ', ' . $row['country']) ?></td>
-          <td><?= (int) $row['bookings'] ?></td>
-          <td><?= money($row['revenue']) ?></td>
-        </tr>
-      <?php endforeach; ?>
-      <tr class="total">
-        <td>Total</td>
-        <td><?= $officeBookingsTotal ?></td>
-        <td><?= money($officeRevenueTotal) ?></td>
+<?php if ($report === 'period'): ?>
+  <h2><?= count($rows) ?> reservations from <?= e($from) ?> to <?= e($to) ?></h2>
+  <div class="card table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>#</th><th>Dates</th><th>Customer</th><th>Contact</th><th>Licence</th>
+        <th>Car</th><th>Plate</th><th>Details</th><th>Route</th><th>Total</th><th>Status</th>
       </tr>
-    </table>
+    </thead>
+    <tbody>
+    <?php foreach ($rows as $row): ?>
+      <tr>
+        <td><a href="<?= e(url('admin/bookings.php?id=' . $row['id'])) ?>">#<?= (int) $row['id'] ?></a></td>
+        <td class="nowrap"><?= e($row['start_date']) ?><br><?= e($row['end_date']) ?> (<?= (int) $row['days'] ?> d)</td>
+        <td><?= e($row['name']) ?><br><span class="muted small"><?= e($row['country'] ?? '') ?></span></td>
+        <td><?= e($row['email']) ?><br><span class="muted small"><?= e($row['phone'] ?? '') ?></span></td>
+        <td><?= e($row['license_number'] ?? '') ?></td>
+        <td><?= e($row['make'] . ' ' . $row['model'] . ' ' . $row['year']) ?></td>
+        <td class="nowrap"><?= e($row['plate_number']) ?></td>
+        <td><?= e($row['category'] . ', ' . $row['color']) ?><br><span class="muted small"><?= money($row['daily_rate']) ?>/day</span></td>
+        <td><?= e($row['pickup_city'] . ' → ' . $row['return_city']) ?></td>
+        <td><?= money($row['total_amount']) ?></td>
+        <td><?= status_badge($row['status']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    <?php if (!$rows): ?>
+      <tr><td colspan="11" class="muted">No reservations in this period.</td></tr>
+    <?php endif; ?>
+    </tbody>
+  </table>
   </div>
-</div>
+<?php endif; ?>
 
-<div class="two-col">
-  <div class="card">
-    <h2>Fleet utilisation by category</h2>
-    <table class="table">
-      <tr><th>Category</th><th>Cars</th><th>Rented days</th><th>Utilisation</th></tr>
-      <?php foreach ($utilisation as $row): ?>
-        <tr>
-          <td><?= car_icon($row['category']) ?> <?= e($row['category']) ?></td>
-          <td><?= $row['cars'] ?></td>
-          <td><?= $row['rented_days'] ?></td>
-          <td>
-            <span class="bar small-bar"><span style="width: <?= min(100, round($row['percent'], 1)) ?>%"></span></span>
-            <?= number_format($row['percent'], 1) ?>%
-          </td>
-        </tr>
-      <?php endforeach; ?>
-    </table>
+<?php if ($report === 'cars'): ?>
+  <div class="stats">
+    <?php foreach ($statusCounts as $status => $count): ?>
+      <div class="card stat">
+        <div class="stat-value"><?= (int) $count ?></div>
+        <div class="muted"><?= e(ucfirst($status)) ?></div>
+      </div>
+    <?php endforeach; ?>
   </div>
+  <div class="card table-wrap">
+  <table class="table">
+    <thead><tr><th>Car</th><th>Plate</th><th>Category</th><th>Office</th><th>Status on <?= e($day) ?></th></tr></thead>
+    <tbody>
+    <?php foreach ($rows as $row): ?>
+      <tr>
+        <td><?= e($row['make'] . ' ' . $row['model'] . ' ' . $row['year']) ?></td>
+        <td class="nowrap"><?= e($row['plate_number']) ?></td>
+        <td><?= e($row['category']) ?></td>
+        <td><?= e($row['city'] . ', ' . $row['country']) ?></td>
+        <td><?= status_badge($row['day_status']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  </div>
+<?php endif; ?>
 
+<?php if ($report === 'customer' && $customer): ?>
   <div class="card">
-    <h2>Bookings by status <span class="muted small">(pickup in period)</span></h2>
-    <table class="table">
-      <tr><th>Status</th><th>Bookings</th><th>Value</th></tr>
-      <?php foreach ($bookingsByStatus as $row): ?>
-        <tr>
-          <td><?= status_badge($row['status']) ?></td>
-          <td><?= (int) $row['bookings'] ?></td>
-          <td><?= money($row['value']) ?></td>
-        </tr>
-      <?php endforeach; ?>
-      <?php if (!$bookingsByStatus): ?>
-        <tr><td colspan="3" class="muted">No bookings.</td></tr>
-      <?php endif; ?>
-    </table>
+    <h2><?= e($customer['name']) ?></h2>
+    <p>
+      <?= e($customer['email']) ?> · <?= e($customer['phone'] ?? '') ?> · <?= e($customer['country'] ?? '') ?><br>
+      <span class="muted">Licence: <?= e($customer['license_number'] ?? '—') ?> · Registered <?= e(substr((string) $customer['created_at'], 0, 10)) ?></span>
+    </p>
   </div>
-</div>
+  <div class="card table-wrap">
+  <table class="table">
+    <thead><tr><th>#</th><th>Dates</th><th>Car model</th><th>Plate</th><th>Route</th><th>Total</th><th>Status</th></tr></thead>
+    <tbody>
+    <?php foreach ($rows as $row): ?>
+      <tr>
+        <td><a href="<?= e(url('admin/bookings.php?id=' . $row['id'])) ?>">#<?= (int) $row['id'] ?></a></td>
+        <td class="nowrap"><?= e($row['start_date'] . ' → ' . $row['end_date']) ?></td>
+        <td><?= e($row['make'] . ' ' . $row['model']) ?></td>
+        <td class="nowrap"><?= e($row['plate_number']) ?></td>
+        <td><?= e($row['pickup_city'] . ' → ' . $row['return_city']) ?></td>
+        <td><?= money($row['total_amount']) ?></td>
+        <td><?= status_badge($row['status']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    <?php if (!$rows): ?>
+      <tr><td colspan="7" class="muted">This customer has no reservations.</td></tr>
+    <?php endif; ?>
+    </tbody>
+  </table>
+  </div>
+<?php endif; ?>
 
-<div class="two-col">
-  <div class="card">
-    <h2>Top cars</h2>
-    <table class="table">
-      <tr><th>Car</th><th>Office</th><th>Bookings</th><th>Days</th><th>Value</th></tr>
-      <?php foreach ($topCars as $row): ?>
-        <tr>
-          <td><?= e($row['make'] . ' ' . $row['model']) ?> <span class="muted small"><?= e($row['plate_number']) ?></span></td>
-          <td><?= e($row['city']) ?></td>
-          <td><?= (int) $row['bookings'] ?></td>
-          <td><?= (int) $row['days'] ?></td>
-          <td><?= money($row['value']) ?></td>
-        </tr>
-      <?php endforeach; ?>
-      <?php if (!$topCars): ?>
-        <tr><td colspan="5" class="muted">No rentals.</td></tr>
-      <?php endif; ?>
-    </table>
+<?php if ($report === 'payments'): ?>
+  <div class="card table-wrap">
+  <table class="table">
+    <thead><tr><th>Day</th><th>Payments</th><th>Total</th></tr></thead>
+    <tbody>
+    <?php foreach ($rows as $row): ?>
+      <tr>
+        <td><?= e($row['pay_day']) ?></td>
+        <td><?= (int) $row['payments'] ?></td>
+        <td><?= money($row['total']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    <?php if (!$rows): ?>
+      <tr><td colspan="3" class="muted">No payments in this period.</td></tr>
+    <?php else: ?>
+      <tr><td><b>Total</b></td><td></td><td><b><?= money($grandTotal) ?></b></td></tr>
+    <?php endif; ?>
+    </tbody>
+  </table>
   </div>
-
-  <div class="card">
-    <h2>Outstanding balances <span class="muted small">(all time)</span></h2>
-    <table class="table">
-      <tr><th>#</th><th>Customer</th><th>Return</th><th>Status</th><th>Balance</th></tr>
-      <?php foreach ($outstanding as $row): ?>
-        <tr>
-          <td><a href="<?= e(url('admin/bookings.php?id=' . $row['id'])) ?>"><?= (int) $row['id'] ?></a></td>
-          <td><?= e($row['name']) ?></td>
-          <td><?= e($row['end_date']) ?></td>
-          <td><?= status_badge($row['status']) ?></td>
-          <td class="text-danger"><?= money($row['balance']) ?></td>
-        </tr>
-      <?php endforeach; ?>
-      <?php if (!$outstanding): ?>
-        <tr><td colspan="5" class="muted">Everything is paid up.</td></tr>
-      <?php endif; ?>
-    </table>
-  </div>
-</div>
+<?php endif; ?>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>

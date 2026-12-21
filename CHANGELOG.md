@@ -27,13 +27,12 @@ All other files were already rewritten in plain style in the previous round (no 
 |--------------|-----|
 | Old reports: revenue by month, revenue by office, fleet utilisation, bookings by status, top 10 cars, outstanding balances | Not required by the assignment. The dashboard still shows this month's revenue and the total outstanding balance. |
 | `.cat-economy`, `.cat-compact`, `.cat-sedan`, `.cat-suv`, `.cat-luxury`, `.cat-sports`, `.cat-van`, `.cat-electric` in the CSS | Never used |
-| `docs/AutoCarsSales-Documentation.pdf` | Replaced by `docs/AutoCarsSales-Technical-Report.pdf` |
+| `docs/` folder | Removed at the owner's request. The technical report and the ERD are handed in as separate PDFs. |
 
 ### Added
 
 - `.badge-rented` in the CSS
 - `CarRental_COMPLETE_SOURCE_CODE.txt`, the complete source code of every file in one text document
-- The technical report now describes the four required reports and has a new screenshot of them
 
 ### Was any functionality affected?
 
